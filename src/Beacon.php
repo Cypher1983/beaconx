@@ -652,7 +652,7 @@ class Beacon
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
                 $rows = DB::select(
-                    "SELECT table_name, ROUND((data_length + index_length) / 1024 / 1024, 2) AS size_mb
+                    "SELECT table_name AS table_name, ROUND((data_length + index_length) / 1024 / 1024, 2) AS size_mb
                      FROM information_schema.tables
                      WHERE table_schema = ?
                      ORDER BY size_mb DESC LIMIT 5",
