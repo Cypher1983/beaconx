@@ -823,7 +823,7 @@ class Beacon
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
                 $row = DB::selectOne(
-                    "SELECT MAX(TIME) AS age FROM information_schema.INNODB_TRX"
+                    "SELECT TIMESTAMPDIFF(SECOND, MIN(trx_started), NOW()) AS age FROM information_schema.INNODB_TRX"
                 );
                 return $row && $row->age !== null ? (int) $row->age : null;
             }
