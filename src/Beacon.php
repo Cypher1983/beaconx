@@ -148,16 +148,32 @@ class Beacon
             return ['reads' => 0, 'writes' => 0];
         }
         try {
-            $iostat = @shell_exec('iostat -d 1 1 2>/dev/null | grep -E "(sda|vda|nvme)" | head -1');
+            // Extended stats include r/s and w/s; column order differs between
+            // sysstat versions, so locate the columns by their header names.
+            // LC_ALL=C keeps the decimal separator a dot.
+            $iostat = @shell_exec('LC_ALL=C iostat -dx 1 1 2>/dev/null');
             if (!$iostat) return ['reads' => 0, 'writes' => 0];
 
-            $parts = preg_split('/\s+/', trim($iostat));
-            if (count($parts) < 4) return ['reads' => 0, 'writes' => 0];
+            $header = null;
+            foreach (explode("\n", $iostat) as $line) {
+                $cols = preg_split('/\s+/', trim($line));
+                if (str_starts_with($cols[0], 'Device')) {
+                    $header = $cols;
+                    continue;
+                }
+                if ($header && preg_match('/^(sd|vd|xvd|nvme)/', $cols[0])) {
+                    $r = array_search('r/s', $header, true);
+                    $w = array_search('w/s', $header, true);
+                    if ($r === false || $w === false || !isset($cols[$r], $cols[$w])) break;
 
-            return [
-                'reads' => round((float) $parts[1], 2),
-                'writes' => round((float) $parts[2], 2),
-            ];
+                    return [
+                        'reads' => round((float) $cols[$r], 2),
+                        'writes' => round((float) $cols[$w], 2),
+                    ];
+                }
+            }
+
+            return ['reads' => 0, 'writes' => 0];
         } catch (\Throwable $e) {
             Log::warning('BeaconX: Failed to get disk I/O', ['error' => $e->getMessage()]);
             return ['reads' => 0, 'writes' => 0];
