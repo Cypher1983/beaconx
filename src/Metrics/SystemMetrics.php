@@ -3,6 +3,7 @@
 namespace WatchTowerX\BeaconX\Metrics;
 
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
+use WatchTowerX\BeaconX\Metrics\System\DiskUsage;
 use WatchTowerX\BeaconX\Metrics\System\ProcStat;
 
 /**
@@ -28,11 +29,14 @@ class SystemMetrics
     private function getDiskPercentage()
     {
         try {
-            $root = PHP_OS_FAMILY === 'Windows' ? 'C:\\' : '/';
-            $free = disk_free_space($root);
-            $total = disk_total_space($root);
-            if (!$free || !$total) return 0;
-            return round((1 - ($free / $total)) * 100, 2);
+            // The disk the application lives on (or beacon.disk_path), not
+            // the root: in a container that is the container's own layer
+            $path = DiskUsage::path();
+            $percent = DiskUsage::percent($path);
+            if ($percent === null) {
+                throw new \RuntimeException("Cannot read the disk holding {$path}");
+            }
+            return $percent;
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get disk usage', $e);
             return 0;
