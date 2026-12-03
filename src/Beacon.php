@@ -1244,8 +1244,9 @@ class Beacon
                 try {
                     $redis = $store->connection();
                     $info = $redis->info();
-                    $stats['hits'] = $info['keyspace_hits'] ?? 0;
-                    $stats['misses'] = $info['keyspace_misses'] ?? 0;
+                    // phpredis returns a flat array; predis groups fields by section
+                    $stats['hits'] = (int) ($info['keyspace_hits'] ?? $info['Stats']['keyspace_hits'] ?? 0);
+                    $stats['misses'] = (int) ($info['keyspace_misses'] ?? $info['Stats']['keyspace_misses'] ?? 0);
                     // DBSIZE counts keys in the database the cache connection has
                     // selected (REDIS_CACHE_DB, usually 1), for phpredis and predis alike.
                     $stats['size'] = (int) $redis->dbsize();
