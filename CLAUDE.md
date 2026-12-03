@@ -10,7 +10,7 @@ BeaconX is a Laravel package (not an application) that collects comprehensive sy
 - Composer package, not a standalone application
 - PSR-4 autoloaded from `src/` namespace `WatchTowerX\BeaconX\`
 - Installed as a dependency in client Laravel applications
-- ~528 lines of PHP code across 4 files in `src/`
+- One small collector class per payload category in `src/Metrics/`, assembled by `src/Beacon.php`
 - Pest test suite in `tests/` (Orchestra Testbench, SQLite), run by GitHub Actions
 - MIT licensed
 
@@ -22,14 +22,29 @@ The package integrates with Laravel via `BeaconServiceProvider`:
 - Registers the `beacon:transmit` Artisan command for metric transmission
 - Merges default beacon config from `config/beacon.php` with client application config
 
-### Single Metrics Collector
-`src/Beacon.php` is the core class with two public methods:
-- **`emit(): array`** - Collects all metrics and returns organized associative array
+### Beacon and the Collectors
+`src/Beacon.php` assembles the payload and has two public methods:
+- **`emit(): array`** - Runs every collector and returns the payload
 - **`Beacon::version(): ?string`** (static) - Installed package version from `Composer\InstalledVersions`, or null
 - Top-level keys: identity, meta, system, workload, database, cache, performance, security, logs, sessions, runtime
-- `identity` is the plain `APP_NAME` string; report metadata (`collected_at` ISO 8601 UTC at collection start, `beaconx_version`, `hostname`, `environment`, `collection_ms`) lives in `meta`
-- 15+ private methods, each handling a specific metric or metric group
-- All methods wrapped in try-catch blocks that return safe defaults (0, null, empty arrays) on failure
+- `identity` is the plain `APP_NAME` string; report metadata (`collected_at` ISO 8601 UTC at collection start, `beaconx_version`, `hostname`, `environment`, `collection_ms`) lives in `meta`. `identity`, `meta` and `runtime` are built in `Beacon` itself
+
+Every other key comes from a collector whose public `collect(): array` returns exactly that key's value:
+
+| Payload key | Collector |
+|---|---|
+| `system` | `Metrics\SystemMetrics` |
+| `workload` | `Metrics\WorkloadMetrics` |
+| `database` | `Metrics\DatabaseMetrics` (takes the shared `Database\MonitorConnections`) |
+| `cache` | `Metrics\CacheMetrics` |
+| `performance` | `Metrics\PerformanceMetrics` |
+| `security` | `Metrics\SecurityMetrics` |
+| `logs` | `Metrics\LogMetrics` |
+| `sessions` | `Metrics\SessionMetrics` |
+
+`DatabaseMetrics::collect()` runs the health check, then assembles the database keys from six `Metrics\Database\*` groups that extend `MetricGroup` (shared `MonitorConnections` + warnings): `ConnectionActivityMetrics`, `TransactionLockMetrics`, `StorageMetrics`, `BufferIndexMetrics`, `ReplicationPostgresMetrics`, `SqlServerCounterMetrics`.
+
+Each metric method is wrapped in try/catch and returns a safe default (0, null, empty array) on failure. Collectors use the `Concerns\LogsThrottledWarnings` trait for `warn()`.
 
 ### Command-Driven Transmission
 `src/Commands/TransmitMetrics.php` is the Artisan command:
@@ -100,22 +115,22 @@ private function getMetric()
 }
 ```
 
-`warn()` logs each distinct message at most once per `beacon.log_throttle_minutes` (via `Cache::add`), falling back to unthrottled logging if the cache fails. Never call `Log::warning` directly from a metric.
+`warn()` (trait `Concerns\LogsThrottledWarnings`) logs each distinct message at most once per `beacon.log_throttle_minutes` (via `Cache::add`), falling back to unthrottled logging if the cache fails. Never call `Log::warning` directly from a metric.
 
 ### Timeout Protection
-Database metrics never use the app's connections directly. `timeoutConnection($source)` registers (once per run) a `beaconx_<source>` copy of the connection with:
+Database metrics never use the app's connections directly. `Database\MonitorConnections` registers (once per run, per source connection) a `beaconx_<source>` copy of the connection with:
 - Connect timeout: `PDO::ATTR_TIMEOUT` (MySQL/PostgreSQL), `login_timeout` (SQL Server). Laravel's connector retries a timed-out connect once, so an unreachable host costs up to 2× `query_timeout`
 - Statement timeout: `max_execution_time` / MariaDB `max_statement_time`, PostgreSQL `statement_timeout`, SQL Server `PDO::SQLSRV_ATTR_QUERY_TIMEOUT`
-- A failed connection is memoised, so later metrics fail fast instead of each waiting for the timeout
+- A failed connection is memoised, so later metrics fail fast instead of each waiting for the timeout. `Beacon` creates one `MonitorConnections` and shares it with every database metric, which is what makes the memo work
 
 The health check additionally reports `unhealthy` if `SELECT 1` takes more than 3 seconds.
 
 ### Heavy Metric Caching
-Schema-wide metrics are wrapped at the call site in `getDatabaseHealth()`:
+Schema-wide metrics are wrapped at the call site in `DatabaseMetrics::collect()`:
 ```php
-$dbSize = $this->remember('size_mb', fn () => $this->getDbSizeMb());
+$dbSize = $this->remember('size_mb', fn () => $this->storage->getDbSizeMb());
 ```
-`remember()` caches for `beacon.heavy_metrics_ttl` minutes, keyed by metric + connection + database (tenant-safe). `null` and `[]` are never cached.
+`remember()` (in `DatabaseMetrics`) caches for `beacon.heavy_metrics_ttl` minutes, keyed by metric + connection + database (tenant-safe). `null` and `[]` are never cached.
 
 ### No Model Classes
 Deliberately avoids Eloquent models:
@@ -148,7 +163,7 @@ php artisan beacon:transmit
 
 ### Test Suite
 - `tests/Feature/*Test.php`, one file per area; `tests/TestCase.php` boots Testbench with a file-backed SQLite database (BeaconX opens its own copy of the connection, which would see an empty database with `:memory:`)
-- Tests reach individual metrics through the `metric('payload.path')` helper in `tests/Pest.php`. It is the only place tests touch Beacon's internals, so restructuring Beacon only changes that map
+- Tests reach individual metrics through the `metric('payload.path')` helper in `tests/Pest.php`, which maps each payload category to its collector. It is the only place tests name collector classes, so restructuring them only changes that map
 - Only `PayloadShapeTest` calls the full `emit()`: system metrics are slow on Windows (`wmic`). Command tests mock `Beacon`
 - `PayloadShapeTest` pins the payload the hub consumes: update it when adding keys, never to rename, remove or retype one
 - MySQL, PostgreSQL and SQL Server metrics have no automated coverage (they need a real server)
@@ -209,11 +224,12 @@ This package has no build step (pure PHP, no compilation) and no linter configur
 ## Database Connection Strategy
 
 ### Helpers
+In `DatabaseMetrics` and every `Metrics\Database\*` group:
 ```php
-$this->appDb();           // timeout copy of config('database.default'): health check only
-$this->monitorDb();       // timeout copy of beacon.system_db_connection ?: default: all DB metrics
-$this->monitorDriver();   // driver of the monitor connection: use for driver branching in metrics
-$this->appDatabaseName(); // the app's database name: use for schema filters (table_schema = ?)
+$this->connections->appDb();           // timeout copy of config('database.default'): health check only
+$this->connections->monitorDb();       // timeout copy of beacon.system_db_connection ?: default: all DB metrics
+$this->connections->monitorDriver();   // driver of the monitor connection: use for driver branching in metrics
+$this->connections->appDatabaseName(); // the app's database name: use for schema filters (table_schema = ?)
 ```
 
 Application-table queries (`jobs`, `failed_jobs`, `sessions`, `request_logs`) stay on the `DB` facade's default connection, because a monitoring user may not have access to application tables.
