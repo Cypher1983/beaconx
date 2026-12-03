@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Schema;
 use WatchTowerX\BeaconX\Beacon;
 use WatchTowerX\BeaconX\Metrics\CacheMetrics;
+use WatchTowerX\BeaconX\Metrics\PerformanceMetrics;
 use WatchTowerX\BeaconX\Metrics\WorkloadMetrics;
 use WatchTowerX\BeaconX\Tests\TestCase;
 
@@ -33,7 +34,7 @@ function metric(string $path): mixed
         'workload' => fn () => (new WorkloadMetrics())->collect(),
         'database' => fn () => $beacon('getDatabaseHealth'),
         'cache' => fn () => (new CacheMetrics())->collect(),
-        'performance.avg_response_time' => fn () => $beacon('getAvgResponseTime'),
+        'performance.avg_response_time' => fn () => (new PerformanceMetrics())->collect()['avg_response_time'],
         'security.ssl_expiry' => fn () => $beacon('getSSLCertificateExpiry'),
         'security.file_permissions' => fn () => $beacon('checkFilePermissions'),
         'security.maintenance_mode' => fn () => $beacon('isInMaintenanceMode'),

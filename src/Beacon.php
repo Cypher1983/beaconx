@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Cache;
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 use WatchTowerX\BeaconX\Database\MonitorConnections;
 use WatchTowerX\BeaconX\Metrics\CacheMetrics;
+use WatchTowerX\BeaconX\Metrics\PerformanceMetrics;
 use WatchTowerX\BeaconX\Metrics\SystemMetrics;
 use WatchTowerX\BeaconX\Metrics\WorkloadMetrics;
 
@@ -33,9 +34,7 @@ class Beacon
             'workload' => (new WorkloadMetrics())->collect(),
             'database' => $this->getDatabaseHealth(),
             'cache' => (new CacheMetrics())->collect(),
-            'performance' => [
-                'avg_response_time' => $this->getAvgResponseTime(),
-            ],
+            'performance' => (new PerformanceMetrics())->collect(),
             'security' => [
                 'ssl_expiry' => $this->getSSLCertificateExpiry(),
                 'file_permissions' => $this->checkFilePermissions(),
@@ -1159,22 +1158,6 @@ class Beacon
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get SQL compilations/sec', $e);
             return null;
-        }
-    }
-
-    private function getAvgResponseTime(): float
-    {
-        try {
-            if (!Schema::hasTable('request_logs')) {
-                return 0;
-            }
-
-            return round(DB::table('request_logs')
-                ->where('created_at', '>=', now()->subHour())
-                ->avg('response_time') ?? 0, 2);
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get average response time', $e);
-            return 0;
         }
     }
 
