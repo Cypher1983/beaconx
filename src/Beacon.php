@@ -49,6 +49,26 @@ class Beacon
         ];
     }
 
+    /**
+     * Log a warning at most once per throttle window for each distinct message,
+     * so a metric that fails on every run does not flood the application log.
+     * Logs unthrottled if the cache is unavailable.
+     */
+    private function warn(string $message, \Throwable $e): void
+    {
+        $minutes = (int) config('beacon.log_throttle_minutes', 60);
+
+        try {
+            if ($minutes > 0 && !Cache::add('beaconx:warned:' . md5($message), true, now()->addMinutes($minutes))) {
+                return;
+            }
+        } catch (\Throwable $cacheError) {
+            // Cache unavailable: fall through and log without throttling
+        }
+
+        Log::warning($message, ['error' => $e->getMessage()]);
+    }
+
     private function getWorkloadStats(): array
     {
         try {
@@ -75,7 +95,7 @@ class Beacon
             if (!$free || !$total) return 0;
             return round((1 - ($free / $total)) * 100, 2);
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get disk usage', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get disk usage', $e);
             return 0;
         }
     }
@@ -101,7 +121,7 @@ class Beacon
             $stats = preg_split('/\s+/', $lines[1]);
             return count($stats) > 2 ? round(($stats[2] / $stats[1]) * 100, 2) : 0;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get RAM usage', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get RAM usage', $e);
             return 0;
         }
     }
@@ -122,7 +142,7 @@ class Beacon
             $cpuCount = (int) @shell_exec('nproc') ?: 1;
             return round(min($load[0] / $cpuCount * 100, 100), 2);
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get CPU usage', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get CPU usage', $e);
             return 0;
         }
     }
@@ -144,7 +164,7 @@ class Beacon
                 'tx' => (int) $parts[9],
             ];
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get network stats', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get network stats', $e);
             return ['rx' => 0, 'tx' => 0];
         }
     }
@@ -182,7 +202,7 @@ class Beacon
 
             return ['reads' => 0, 'writes' => 0];
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get disk I/O', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get disk I/O', $e);
             return ['reads' => 0, 'writes' => 0];
         }
     }
@@ -203,7 +223,7 @@ class Beacon
             $parts = explode(' ', trim($uptime));
             return isset($parts[0]) ? (int) $parts[0] : 0;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get uptime', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get uptime', $e);
             return 0;
         }
     }
