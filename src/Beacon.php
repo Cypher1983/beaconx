@@ -1379,10 +1379,12 @@ class Beacon
                 $sessionPath = config('session.files') ?: session_save_path() ?: sys_get_temp_dir() . '/sessions';
                 if (!is_dir($sessionPath)) return 0;
 
-                $files = glob($sessionPath . '/sess_*');
+                // Laravel names session files by the bare session ID (no prefix);
+                // glob('*') skips dotfiles such as .gitignore.
+                $files = glob($sessionPath . '/*') ?: [];
                 $active = 0;
                 foreach ($files as $file) {
-                    if (filemtime($file) >= time() - 1800) {
+                    if (is_file($file) && filemtime($file) >= time() - 1800) {
                         $active++;
                     }
                 }
