@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Cache;
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 use WatchTowerX\BeaconX\Database\MonitorConnections;
 use WatchTowerX\BeaconX\Metrics\Database\ConnectionActivityMetrics;
+use WatchTowerX\BeaconX\Metrics\Database\TransactionLockMetrics;
 
 /**
  * Database health: a connectivity check on the application's connection, then
@@ -18,8 +19,11 @@ class DatabaseMetrics
 
     private ConnectionActivityMetrics $activity;
 
+    private TransactionLockMetrics $locks;
+
     public function __construct(private MonitorConnections $connections)
     {
+        $this->locks = new TransactionLockMetrics($connections);
         $this->activity = new ConnectionActivityMetrics($connections);
     }
 
@@ -41,10 +45,10 @@ class DatabaseMetrics
                 ];
             }
 
-            $locks = $this->getDatabaseLockCount();
+            $locks = $this->locks->getDatabaseLockCount();
             $connections = $this->activity->getDbConnectionStats();
             $longRunning = $this->activity->getDbLongRunningQueries();
-            $deadlocks = $this->getDbDeadlockCount();
+            $deadlocks = $this->locks->getDbDeadlockCount();
             $bufferPoolHitRatio = $this->getDbBufferPoolHitRatio();
             $replicationLag = $this->getDbReplicationLag();
             $dbSize = $this->remember('size_mb', fn () => $this->getDbSizeMb());
@@ -54,11 +58,11 @@ class DatabaseMetrics
             $waitingQueries = $this->activity->getDbWaitingQueries();
             $largestTables = $this->remember('largest_tables', fn () => $this->getDbLargestTables());
             $autovacuumStaleness = $this->getDbAutovacuumStaleness();
-            $rowLockWaits = $this->getDbRowLockWaits();
-            $undoHistoryLength = $this->getDbUndoHistoryLength();
+            $rowLockWaits = $this->locks->getDbRowLockWaits();
+            $undoHistoryLength = $this->locks->getDbUndoHistoryLength();
             $pageLifeExpectancy = $this->getDbPageLifeExpectancy();
             $unusedIndexes = $this->remember('unused_indexes', fn () => $this->getDbUnusedIndexCount());
-            $oldestTxnAge = $this->getDbOldestOpenTransactionAge();
+            $oldestTxnAge = $this->locks->getDbOldestOpenTransactionAge();
             $tmpDiskRatio = $this->activity->getDbTmpTableDiskRatio();
             $fullTableScans = $this->activity->getDbFullTableScanRate();
             $tableFragmentation = $this->remember('table_fragmentation_mb', fn () => $this->getDbTableFragmentationMb());
@@ -160,79 +164,6 @@ class DatabaseMetrics
         }
 
         return $value;
-    }
-
-    private function getDatabaseLockCount(): ?int
-    {
-        try {
-            $db = $this->connections->monitorDb();
-            $driver = $this->connections->monitorDriver();
-
-            if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                try {
-                    $row = $db->selectOne('SELECT COUNT(*) AS cnt FROM performance_schema.data_locks');
-                    return isset($row->cnt) ? (int) $row->cnt : 0;
-                } catch (\Throwable $e) {
-                    try {
-                        $row = $db->selectOne('SELECT COUNT(*) AS cnt FROM information_schema.innodb_locks');
-                        return isset($row->cnt) ? (int) $row->cnt : 0;
-                    } catch (\Throwable $e2) {
-                        return 0;
-                    }
-                }
-            } elseif ($driver === 'pgsql') {
-                $row = $db->selectOne('SELECT COUNT(*) AS cnt FROM pg_locks');
-            } elseif ($driver === 'sqlsrv') {
-                try {
-                    $row = $db->selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_tran_locks');
-                    return isset($row->cnt) ? (int) $row->cnt : 0;
-                } catch (\Throwable $e) {
-                    $errorMsg = $e->getMessage();
-                    if (
-                        str_contains($errorMsg, 'permission was denied') ||
-                        str_contains($errorMsg, 'Login failed')
-                    ) {
-                        return null;
-                    }
-                    throw $e;
-                }
-            } else {
-                return null;
-            }
-
-            return isset($row->cnt) ? (int) $row->cnt : 0;
-        } catch (\Throwable $e) {
-            $errorMsg = $e->getMessage();
-            if (
-                !str_contains($errorMsg, 'permission was denied') &&
-                !str_contains($errorMsg, 'Login failed')
-            ) {
-                $this->warn('BeaconX: Failed to get database lock count', $e);
-            }
-            return null;
-        }
-    }
-
-    private function getDbDeadlockCount(): ?int
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = $this->connections->monitorDb()->selectOne("SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'");
-                return $row ? (int) $row->Value : null;
-            }
-
-            if ($driver === 'pgsql') {
-                $row = $this->connections->monitorDb()->selectOne('SELECT SUM(deadlocks) AS cnt FROM pg_stat_database');
-                return $row ? (int) $row->cnt : null;
-            }
-
-            return null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get deadlock count', $e);
-            return null;
-        }
     }
 
     private function getDbBufferPoolHitRatio(): ?float
@@ -426,52 +357,6 @@ class DatabaseMetrics
         }
     }
 
-    private function getDbRowLockWaits(): array
-    {
-        $default = ['count' => null, 'avg_ms' => null];
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if (!in_array($driver, ['mysql', 'mariadb'], true)) return $default;
-
-            $rows = $this->connections->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_row_lock_waits','Innodb_row_lock_time_avg')");
-            $stats = [];
-            foreach ($rows as $row) {
-                $stats[$row->Variable_name] = $row->Value;
-            }
-
-            return [
-                'count' => isset($stats['Innodb_row_lock_waits']) ? (int) $stats['Innodb_row_lock_waits'] : null,
-                'avg_ms' => isset($stats['Innodb_row_lock_time_avg']) ? (float) $stats['Innodb_row_lock_time_avg'] : null,
-            ];
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get row lock waits', $e);
-            return $default;
-        }
-    }
-
-    private function getDbUndoHistoryLength(): ?int
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if (!in_array($driver, ['mysql', 'mariadb'], true)) return null;
-
-            $rows = $this->connections->monitorDb()->select('SHOW ENGINE INNODB STATUS');
-            if (empty($rows)) return null;
-
-            $status = $rows[0]->Status ?? '';
-            if (preg_match('/History list length\s+(\d+)/i', $status, $m)) {
-                return (int) $m[1];
-            }
-
-            return null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get undo history length', $e);
-            return null;
-        }
-    }
-
     private function getDbPageLifeExpectancy(): ?int
     {
         try {
@@ -518,46 +403,6 @@ class DatabaseMetrics
             return null;
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get unused index count', $e);
-            return null;
-        }
-    }
-
-    private function getDbOldestOpenTransactionAge(): ?int
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = $this->connections->monitorDb()->selectOne(
-                    "SELECT TIMESTAMPDIFF(SECOND, MIN(trx_started), NOW()) AS age FROM information_schema.INNODB_TRX"
-                );
-                return $row && $row->age !== null ? (int) $row->age : null;
-            }
-
-            if ($driver === 'pgsql') {
-                $row = $this->connections->monitorDb()->selectOne(
-                    "SELECT EXTRACT(EPOCH FROM (NOW() - MIN(xact_start)))::int AS age
-                     FROM pg_stat_activity
-                     WHERE xact_start IS NOT NULL AND state != 'idle'"
-                );
-                return $row && $row->age !== null ? (int) $row->age : null;
-            }
-
-            if ($driver === 'sqlsrv') {
-                try {
-                    $row = $this->connections->monitorDb()->selectOne(
-                        "SELECT MAX(DATEDIFF(SECOND, transaction_begin_time, GETDATE())) AS age
-                         FROM sys.dm_tran_active_transactions"
-                    );
-                    return $row && $row->age !== null ? (int) $row->age : null;
-                } catch (\Throwable $e) {
-                    return null;
-                }
-            }
-
-            return null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get oldest open transaction age', $e);
             return null;
         }
     }
