@@ -11,7 +11,7 @@ BeaconX is a Laravel package (not an application) that collects comprehensive sy
 - PSR-4 autoloaded from `src/` namespace `WatchTowerX\BeaconX\`
 - Installed as a dependency in client Laravel applications
 - ~528 lines of PHP code across 4 files in `src/`
-- No automated test suite in repository
+- Pest test suite in `tests/` (Orchestra Testbench, SQLite), run by GitHub Actions
 - MIT licensed
 
 ## Architecture at a Glance
@@ -135,29 +135,32 @@ if (str_contains($errorMsg, 'permission was denied') || str_contains($errorMsg, 
 
 ### Testing the Package
 ```bash
-# Manual test of metric collection (outputs all metrics)
-php test_beacon.php
+# Run the test suite
+composer test
 
-# Test transmission to hub (requires .env config)
+# Print the collected payload as JSON (inside this package, via Testbench)
+vendor/bin/testbench beacon:transmit --dry-run
+
+# In a client app: preview the payload, or transmit to the hub (requires .env config)
+php artisan beacon:transmit --dry-run
 php artisan beacon:transmit
-
-# Test transmission with verbose output
-php artisan beacon:transmit --verbose
 ```
+
+### Test Suite
+- `tests/Feature/*Test.php`, one file per area; `tests/TestCase.php` boots Testbench with a file-backed SQLite database (BeaconX opens its own copy of the connection, which would see an empty database with `:memory:`)
+- Tests reach individual metrics through the `metric('payload.path')` helper in `tests/Pest.php`. It is the only place tests touch Beacon's internals, so restructuring Beacon only changes that map
+- Only `PayloadShapeTest` calls the full `emit()`: system metrics are slow on Windows (`wmic`). Command tests mock `Beacon`
+- `PayloadShapeTest` pins the payload the hub consumes: update it when adding keys, never to rename, remove or retype one
+- MySQL, PostgreSQL and SQL Server metrics have no automated coverage (they need a real server)
+- CI: `.github/workflows/tests.yml`, PHP 8.1–8.4 against Laravel 10–13
 
 ### Publishing Configuration (for client apps using this package)
 ```bash
 php artisan vendor:publish --tag=beacon-config
 ```
 
-### No Build, Lint, or Test Commands
-This package has no:
-- Build step (pure PHP, no compilation)
-- Linter configuration
-- PHPUnit/Pest test suite
-- Continuous integration scripts
-
-Testing responsibility falls on client applications using BeaconX.
+### No Build or Lint Step
+This package has no build step (pure PHP, no compilation) and no linter configuration.
 
 ## File Modifications Guide
 
@@ -190,7 +193,7 @@ Testing responsibility falls on client applications using BeaconX.
 
 3. **Update README.md** in "Metrics Collected" section
 
-4. **Test with `test_beacon.php`** and verify output
+4. **Add tests** in `tests/Feature/` (map the metric in `metric()` in `tests/Pest.php` if needed), extend `PayloadShapeTest`, and run `composer test`
 
 ### Adding Configuration Options
 
