@@ -1,5 +1,8 @@
 <?php
 
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use WatchTowerX\BeaconX\Database\MonitorConnections;
 use WatchTowerX\BeaconX\Metrics\CacheMetrics;
@@ -9,6 +12,7 @@ use WatchTowerX\BeaconX\Metrics\PerformanceMetrics;
 use WatchTowerX\BeaconX\Metrics\SecurityMetrics;
 use WatchTowerX\BeaconX\Metrics\SessionMetrics;
 use WatchTowerX\BeaconX\Metrics\WorkloadMetrics;
+use WatchTowerX\BeaconX\Tests\IntegrationTestCase;
 use WatchTowerX\BeaconX\Tests\TestCase;
 
 // Each test starts from an empty file-backed database
@@ -19,6 +23,57 @@ uses(TestCase::class)
         }
     })
     ->in('Feature');
+
+uses(IntegrationTestCase::class)->in('Integration');
+
+/**
+ * Create two small tables on the integration database (one without a primary
+ * key), so storage and index metrics have something to measure.
+ */
+function seedIntegrationTables(): void
+{
+    Schema::dropIfExists('beaconx_items');
+    Schema::dropIfExists('beaconx_no_pk');
+
+    Schema::create('beaconx_items', function (Blueprint $table) {
+        $table->id();
+        $table->string('name');
+        $table->index('name');
+    });
+    Schema::create('beaconx_no_pk', function (Blueprint $table) {
+        $table->string('value');
+    });
+
+    DB::table('beaconx_items')->insert(array_map(fn ($i) => ['name' => "item {$i}"], range(1, 50)));
+    DB::table('beaconx_no_pk')->insert(['value' => 'x']);
+}
+
+/**
+ * Collect the database metrics, returning them with every warning BeaconX
+ * logged while doing so ("message: error").
+ *
+ * @return array{0: array, 1: list<string>}
+ */
+function collectDatabaseWithWarnings(): array
+{
+    $log = new class {
+        public array $warnings = [];
+
+        public function warning($message, array $context = []): void
+        {
+            $this->warnings[] = $message . ': ' . ($context['error'] ?? '');
+        }
+
+        public function __call($method, $arguments)
+        {
+        }
+    };
+    Log::swap($log);
+
+    $metrics = metric('database');
+
+    return [$metrics, $log->warnings];
+}
 
 /**
  * Collect one part of the payload, addressed by its path in emit() (e.g.

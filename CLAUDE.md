@@ -166,8 +166,8 @@ php artisan beacon:transmit
 - Tests reach individual metrics through the `metric('payload.path')` helper in `tests/Pest.php`, which maps each payload category to its collector. It is the only place tests name collector classes, so restructuring them only changes that map
 - Only `PayloadShapeTest` calls the full `emit()`: system metrics are slow on Windows (`wmic`). Command tests mock `Beacon`
 - `PayloadShapeTest` pins the payload the hub consumes: update it when adding keys, never to rename, remove or retype one
-- MySQL, PostgreSQL and SQL Server metrics have no automated coverage (they need a real server)
-- CI: `.github/workflows/tests.yml`, PHP 8.1–8.4 against Laravel 10–13
+- `tests/Integration/*Test.php` (`composer test:integration`) runs against a real server described by `DB_INTEGRATION_*` env vars (see `tests/IntegrationTestCase.php`); skipped when `DB_INTEGRATION_DRIVER` is unset, and each file skips the drivers it doesn't cover. Helpers in `tests/Pest.php`: `seedIntegrationTables()`, `collectDatabaseWithWarnings()`. A new driver-specific metric belongs in that driver's non-null list
+- CI: `.github/workflows/tests.yml`, job `tests` (PHP 8.1–8.4 against Laravel 10–13) and job `database` (Integration suite against MySQL 8.4, MariaDB 11, PostgreSQL 16/17, SQL Server 2022 service containers)
 
 ### Publishing Configuration (for client apps using this package)
 ```bash

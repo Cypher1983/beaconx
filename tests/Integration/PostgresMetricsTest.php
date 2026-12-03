@@ -1,0 +1,44 @@
+<?php
+
+use WatchTowerX\BeaconX\Tests\IntegrationTestCase;
+
+beforeEach(function () {
+    if (IntegrationTestCase::driver() !== 'pgsql') {
+        $this->markTestSkipped('PostgreSQL only');
+    }
+
+    seedIntegrationTables();
+});
+
+it('collects every PostgreSQL metric without an unexpected warning', function () {
+    [$db, $warnings] = collectDatabaseWithWarnings();
+
+    // slow_queries needs the pg_stat_statements extension, which a stock
+    // server does not load; that metric is expected to warn and report null.
+    $unexpected = array_values(array_filter($warnings, fn ($w) => !(
+        str_starts_with($w, 'BeaconX: Failed to get slow query count')
+        && str_contains($w, 'pg_stat_statements')
+    )));
+
+    expect($db['status'])->toBe('healthy', $db['error'] ?? '')
+        ->and($db)->toHaveCount(39)
+        ->and($unexpected)->toBe([]);
+});
+
+it('reports the metrics every PostgreSQL server has', function (string $key) {
+    [$db] = collectDatabaseWithWarnings();
+
+    expect($db[$key])->not->toBeNull("{$key} is null");
+})->with([
+    'locks', 'connections_active', 'connections_max', 'connections_used_pct',
+    'long_running_queries', 'waiting_queries', 'idle_in_transaction_connections',
+    'deadlocks', 'size_mb', 'dead_tuples', 'bgwriter_backend_writes',
+    'unused_indexes', 'tables_without_pk',
+]);
+
+it('finds the seeded tables', function () {
+    [$db] = collectDatabaseWithWarnings();
+
+    expect($db['tables_without_pk'])->toBeGreaterThanOrEqual(1)
+        ->and(array_column($db['largest_tables'], 'table'))->toContain('beaconx_items');
+});
