@@ -5,6 +5,7 @@ namespace WatchTowerX\BeaconX\Metrics;
 use Illuminate\Support\Facades\Cache;
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 use WatchTowerX\BeaconX\Database\MonitorConnections;
+use WatchTowerX\BeaconX\Metrics\Database\ConnectionActivityMetrics;
 
 /**
  * Database health: a connectivity check on the application's connection, then
@@ -15,8 +16,11 @@ class DatabaseMetrics
 {
     use LogsThrottledWarnings;
 
+    private ConnectionActivityMetrics $activity;
+
     public function __construct(private MonitorConnections $connections)
     {
+        $this->activity = new ConnectionActivityMetrics($connections);
     }
 
     public function collect(): array
@@ -38,16 +42,16 @@ class DatabaseMetrics
             }
 
             $locks = $this->getDatabaseLockCount();
-            $connections = $this->getDbConnectionStats();
-            $longRunning = $this->getDbLongRunningQueries();
+            $connections = $this->activity->getDbConnectionStats();
+            $longRunning = $this->activity->getDbLongRunningQueries();
             $deadlocks = $this->getDbDeadlockCount();
             $bufferPoolHitRatio = $this->getDbBufferPoolHitRatio();
             $replicationLag = $this->getDbReplicationLag();
             $dbSize = $this->remember('size_mb', fn () => $this->getDbSizeMb());
             $deadTuples = $this->getDbDeadTuples();
-            $abortedConnections = $this->getDbAbortedConnections();
-            $slowQueries = $this->getDbSlowQueryCount();
-            $waitingQueries = $this->getDbWaitingQueries();
+            $abortedConnections = $this->activity->getDbAbortedConnections();
+            $slowQueries = $this->activity->getDbSlowQueryCount();
+            $waitingQueries = $this->activity->getDbWaitingQueries();
             $largestTables = $this->remember('largest_tables', fn () => $this->getDbLargestTables());
             $autovacuumStaleness = $this->getDbAutovacuumStaleness();
             $rowLockWaits = $this->getDbRowLockWaits();
@@ -55,17 +59,17 @@ class DatabaseMetrics
             $pageLifeExpectancy = $this->getDbPageLifeExpectancy();
             $unusedIndexes = $this->remember('unused_indexes', fn () => $this->getDbUnusedIndexCount());
             $oldestTxnAge = $this->getDbOldestOpenTransactionAge();
-            $tmpDiskRatio = $this->getDbTmpTableDiskRatio();
-            $fullTableScans = $this->getDbFullTableScanRate();
+            $tmpDiskRatio = $this->activity->getDbTmpTableDiskRatio();
+            $fullTableScans = $this->activity->getDbFullTableScanRate();
             $tableFragmentation = $this->remember('table_fragmentation_mb', fn () => $this->getDbTableFragmentationMb());
             $bgwriterPressure = $this->getDbBgwriterBackendWrites();
             $mssqlBufferCacheHit = $this->getDbMssqlBufferCacheHitRatio();
             $mssqlBatchRequests = $this->getDbMssqlBatchRequestsPerSec();
             $mssqlTempdbMb = $this->getDbMssqlTempdbUsageMb();
             $binlogDiskMb = $this->getDbBinlogDiskUsageMb();
-            $threadCacheHitRatio = $this->getDbThreadCacheHitRatio();
+            $threadCacheHitRatio = $this->activity->getDbThreadCacheHitRatio();
             $tablesWithoutPk = $this->remember('tables_without_pk', fn () => $this->getDbTablesWithoutPrimaryKey());
-            $idleInTxn = $this->getDbIdleInTransactionConnections();
+            $idleInTxn = $this->activity->getDbIdleInTransactionConnections();
             $replicationSlotLag = $this->getDbReplicationSlotWalRetentionMb();
             $forcedCheckpointRatio = $this->getDbForcedCheckpointRatio();
             $fragmentedIndexes = $this->remember('mssql_fragmented_indexes', fn () => $this->getDbMssqlFragmentedIndexes()) ?? [];
@@ -209,103 +213,6 @@ class DatabaseMetrics
         }
     }
 
-    private function getDbConnectionStats(): array
-    {
-        $default = ['active' => null, 'max' => null, 'used_pct' => null];
-
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $status = $this->connections->monitorDb()->select("SHOW STATUS WHERE Variable_name IN ('Threads_connected','Max_used_connections')");
-                $vars = $this->connections->monitorDb()->select("SHOW VARIABLES WHERE Variable_name = 'max_connections'");
-
-                $active = null;
-                foreach ($status as $row) {
-                    if ($row->Variable_name === 'Threads_connected') {
-                        $active = (int) $row->Value;
-                    }
-                }
-                $max = isset($vars[0]) ? (int) $vars[0]->Value : null;
-                $usedPct = ($active !== null && $max) ? round($active / $max * 100, 2) : null;
-
-                return ['active' => $active, 'max' => $max, 'used_pct' => $usedPct];
-            }
-
-            if ($driver === 'pgsql') {
-                $active = $this->connections->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE state = 'active'");
-                $max = $this->connections->monitorDb()->selectOne("SELECT setting FROM pg_settings WHERE name = 'max_connections'");
-
-                $activeCount = $active ? (int) $active->cnt : null;
-                $maxCount = $max ? (int) $max->setting : null;
-                $usedPct = ($activeCount !== null && $maxCount) ? round($activeCount / $maxCount * 100, 2) : null;
-
-                return ['active' => $activeCount, 'max' => $maxCount, 'used_pct' => $usedPct];
-            }
-
-            if ($driver === 'sqlsrv') {
-                try {
-                    $row = $this->connections->monitorDb()->selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_sessions WHERE is_user_process = 1');
-                    $activeCount = $row ? (int) $row->cnt : null;
-                    return ['active' => $activeCount, 'max' => null, 'used_pct' => null];
-                } catch (\Throwable $e) {
-                    $msg = $e->getMessage();
-                    if (str_contains($msg, 'permission was denied') || str_contains($msg, 'Login failed')) {
-                        return $default;
-                    }
-                    throw $e;
-                }
-            }
-
-            return $default;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get connection stats', $e);
-            return $default;
-        }
-    }
-
-    private function getDbLongRunningQueries(): ?int
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                // Exclude server threads (event scheduler, replication, binlog dump)
-                // which run indefinitely and would always count as long-running.
-                $row = $this->connections->monitorDb()->selectOne(
-                    "SELECT COUNT(*) AS cnt FROM information_schema.PROCESSLIST
-                     WHERE TIME > 10
-                       AND COMMAND NOT IN ('Sleep', 'Daemon', 'Binlog Dump', 'Binlog Dump GTID')
-                       AND USER NOT IN ('system user', 'event_scheduler')"
-                );
-                return $row ? (int) $row->cnt : null;
-            }
-
-            if ($driver === 'pgsql') {
-                $row = $this->connections->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE state = 'active' AND query_start < NOW() - INTERVAL '10 seconds'");
-                return $row ? (int) $row->cnt : null;
-            }
-
-            if ($driver === 'sqlsrv') {
-                try {
-                    $row = $this->connections->monitorDb()->selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_requests WHERE total_elapsed_time > 10000');
-                    return $row ? (int) $row->cnt : null;
-                } catch (\Throwable $e) {
-                    $msg = $e->getMessage();
-                    if (str_contains($msg, 'permission was denied') || str_contains($msg, 'Login failed')) {
-                        return null;
-                    }
-                    throw $e;
-                }
-            }
-
-            return null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get long-running query count', $e);
-            return null;
-        }
-    }
-
     private function getDbDeadlockCount(): ?int
     {
         try {
@@ -445,85 +352,6 @@ class DatabaseMetrics
             return $row ? (int) $row->cnt : null;
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get dead tuple count', $e);
-            return null;
-        }
-    }
-
-    private function getDbAbortedConnections(): ?int
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = $this->connections->monitorDb()->selectOne("SHOW GLOBAL STATUS LIKE 'Aborted_connects'");
-                return $row ? (int) $row->Value : null;
-            }
-
-            return null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get aborted connections', $e);
-            return null;
-        }
-    }
-
-    private function getDbSlowQueryCount(): ?int
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = $this->connections->monitorDb()->selectOne("SHOW GLOBAL STATUS LIKE 'Slow_queries'");
-                return $row ? (int) $row->Value : null;
-            }
-
-            if ($driver === 'pgsql') {
-                $row = $this->connections->monitorDb()->selectOne(
-                    "SELECT COUNT(*) AS cnt FROM pg_stat_statements WHERE mean_exec_time > 1000"
-                );
-                return $row ? (int) $row->cnt : null;
-            }
-
-            return null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get slow query count', $e);
-            return null;
-        }
-    }
-
-    private function getDbWaitingQueries(): ?int
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                // Exclude server threads, e.g. the event scheduler's permanent
-                // "Waiting on empty queue" state and replication I/O waits.
-                $row = $this->connections->monitorDb()->selectOne(
-                    "SELECT COUNT(*) AS cnt FROM information_schema.PROCESSLIST
-                     WHERE STATE != '' AND STATE != 'Sleep' AND STATE LIKE '%wait%'
-                       AND COMMAND NOT IN ('Sleep', 'Daemon', 'Binlog Dump', 'Binlog Dump GTID')
-                       AND USER NOT IN ('system user', 'event_scheduler')"
-                );
-                return $row ? (int) $row->cnt : null;
-            }
-
-            if ($driver === 'pgsql') {
-                $row = $this->connections->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE wait_event IS NOT NULL AND state = 'active'");
-                return $row ? (int) $row->cnt : null;
-            }
-
-            if ($driver === 'sqlsrv') {
-                try {
-                    $row = $this->connections->monitorDb()->selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_requests WHERE blocking_session_id > 0');
-                    return $row ? (int) $row->cnt : null;
-                } catch (\Throwable $e) {
-                    return null;
-                }
-            }
-
-            return null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get waiting query count', $e);
             return null;
         }
     }
@@ -734,49 +562,6 @@ class DatabaseMetrics
         }
     }
 
-    private function getDbTmpTableDiskRatio(): ?float
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if (!in_array($driver, ['mysql', 'mariadb'], true)) return null;
-
-            $rows = $this->connections->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Created_tmp_disk_tables','Created_tmp_tables')");
-            $stats = [];
-            foreach ($rows as $row) {
-                $stats[$row->Variable_name] = (int) $row->Value;
-            }
-
-            $total = $stats['Created_tmp_tables'] ?? 0;
-            $disk = $stats['Created_tmp_disk_tables'] ?? 0;
-
-            return $total > 0 ? round(($disk / $total) * 100, 2) : null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get tmp table disk ratio', $e);
-            return null;
-        }
-    }
-
-    private function getDbFullTableScanRate(): ?int
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if (!in_array($driver, ['mysql', 'mariadb'], true)) return null;
-
-            $rows = $this->connections->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Select_scan','Select_full_join')");
-            $total = 0;
-            foreach ($rows as $row) {
-                $total += (int) $row->Value;
-            }
-
-            return $total;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get full table scan rate', $e);
-            return null;
-        }
-    }
-
     private function getDbTableFragmentationMb(): ?float
     {
         try {
@@ -910,29 +695,6 @@ class DatabaseMetrics
         }
     }
 
-    private function getDbThreadCacheHitRatio(): ?float
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if (!in_array($driver, ['mysql', 'mariadb'], true)) return null;
-
-            $rows = $this->connections->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Connections','Threads_created')");
-            $stats = [];
-            foreach ($rows as $row) {
-                $stats[$row->Variable_name] = (int) $row->Value;
-            }
-
-            $connections = $stats['Connections'] ?? 0;
-            $created = $stats['Threads_created'] ?? 0;
-
-            return $connections > 0 ? round((1 - $created / $connections) * 100, 2) : null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get thread cache hit ratio', $e);
-            return null;
-        }
-    }
-
     private function getDbTablesWithoutPrimaryKey(): ?int
     {
         try {
@@ -973,23 +735,6 @@ class DatabaseMetrics
             return null;
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get tables without PK count', $e);
-            return null;
-        }
-    }
-
-    private function getDbIdleInTransactionConnections(): ?int
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if ($driver !== 'pgsql') return null;
-
-            $row = $this->connections->monitorDb()->selectOne(
-                "SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE state = 'idle in transaction'"
-            );
-            return $row ? (int) $row->cnt : null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get idle-in-transaction connections', $e);
             return null;
         }
     }
