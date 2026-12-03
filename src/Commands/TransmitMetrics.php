@@ -23,6 +23,7 @@ class TransmitMetrics extends Command
 
         try {
             $request = Http::withHeaders(['X-Beacon-Token' => $token])
+                ->withUserAgent('BeaconX/' . (Beacon::version() ?? 'unknown'))
                 ->timeout(10);
 
             // Skip certificate verification unless enabled (hubs with self-signed certs)
