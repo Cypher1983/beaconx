@@ -21,11 +21,7 @@ class Beacon
                 'disk_io' => $this->getDiskIO(),
                 'uptime' => $this->getUptime(),
             ],
-            'workload' => [
-                'failed_jobs' => Schema::hasTable('failed_jobs') ? DB::table('failed_jobs')->count() : 0,
-                'pending_jobs' => Schema::hasTable('jobs') ? DB::table('jobs')->count() : 0,
-                'processed_today' => Schema::hasTable('jobs') ? DB::table('jobs')->whereDate('created_at', today())->count() : 0,
-            ],
+            'workload' => $this->getWorkloadStats(),
             'database' => $this->getDatabaseHealth(),
             'cache' => $this->getCacheStats(),
             'performance' => [
@@ -44,6 +40,20 @@ class Beacon
                 'laravel' => app()->version(),
             ]
         ];
+    }
+
+    private function getWorkloadStats(): array
+    {
+        try {
+            return [
+                'failed_jobs' => Schema::hasTable('failed_jobs') ? DB::table('failed_jobs')->count() : 0,
+                'pending_jobs' => Schema::hasTable('jobs') ? DB::table('jobs')->count() : 0,
+                'processed_today' => Schema::hasTable('jobs') ? DB::table('jobs')->whereDate('created_at', today())->count() : 0,
+            ];
+        } catch (\Throwable $e) {
+            Log::warning('BeaconX: Failed to get workload stats', ['error' => $e->getMessage()]);
+            return ['failed_jobs' => 0, 'pending_jobs' => 0, 'processed_today' => 0];
+        }
     }
 
     private function getDiskPercentage()
