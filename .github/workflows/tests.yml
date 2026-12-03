@@ -73,6 +73,14 @@ jobs:
             extension: pdo_mysql
             # 127.0.0.1, not the socket: the image's first-start init server only listens on the socket
             health: --health-cmd="mysqladmin ping -h 127.0.0.1" --health-interval=5s --health-timeout=5s --health-retries=30
+          - name: MariaDB 11
+            driver: mariadb
+            image: mariadb:11
+            port: 3306
+            username: root
+            database: beaconx
+            extension: pdo_mysql
+            health: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=30
 
     name: ${{ matrix.name }}
 
@@ -82,6 +90,8 @@ jobs:
         env:
           MYSQL_ROOT_PASSWORD: 'Beaconx!Passw0rd'
           MYSQL_DATABASE: beaconx
+          MARIADB_ROOT_PASSWORD: 'Beaconx!Passw0rd'
+          MARIADB_DATABASE: beaconx
         ports:
           - ${{ matrix.port }}:${{ matrix.port }}
         options: ${{ matrix.health }}
