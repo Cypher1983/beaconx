@@ -38,9 +38,10 @@ The package integrates with Laravel via `BeaconServiceProvider`:
 - Intended for Laravel scheduler: `Schedule::command('beacon:transmit')->everyMinute()`
 
 ### Configuration
-`config/beacon.php` provides two settings:
+`config/beacon.php` provides these settings:
 - `hub_url` - WatchTowerX hub endpoint (from `WATCHTOWER_HUB_URL` env var)
 - `token` - API token (from `WATCHTOWER_API_TOKEN` env var)
+- `verify_ssl` - Verify the hub's TLS certificate (from `WATCHTOWER_VERIFY_SSL` env var, default `false` for self-signed hubs)
 - `system_db_connection` - Optional alternate DB connection for elevated monitoring user (from `DB_MONITOR_CONNECTION` env var)
 
 ## Metric Collection Strategy
@@ -247,9 +248,10 @@ From `src/Commands/TransmitMetrics.php`:
 - POST request to `config(''beacon.hub_url'')`
 - Header: `X-Beacon-Token: {config(''beacon.token'')}`
 - Body: JSON from `$beacon->emit()`
-- SSL verification disabled via `->withoutVerifying()` (self-signed certs in dev)
+- SSL verification skipped via `->withoutVerifying()` unless `beacon.verify_ssl` is true
 - 10-second timeout
 - Logs error if status code not 2xx
+- Returns `Command::FAILURE` on missing config, non-2xx response or any `\Throwable`; `Command::SUCCESS` otherwise
 
 ## README Documentation Highlights
 
@@ -266,7 +268,7 @@ When modifying core functionality, ensure README FAQ and troubleshooting remain 
 ## Security Considerations
 
 ### Data Transmission
-- HTTPS only (with SSL verification bypass allowed for self-signed dev certs)
+- HTTPS only (SSL verification skipped by default for self-signed hubs; enable with `WATCHTOWER_VERIFY_SSL=true`)
 - Token-based auth via X-Beacon-Token header
 - No sensitive environment variables transmitted
 
