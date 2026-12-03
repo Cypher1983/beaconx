@@ -59,4 +59,17 @@ return [
     */
 
     'query_timeout' => (int) env('WATCHTOWER_DB_TIMEOUT', 5),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Warning Log Throttle
+    |--------------------------------------------------------------------------
+    |
+    | Minutes before the same BeaconX warning is logged again. Stops a metric
+    | that fails on every run (e.g. missing privileges) from flooding the
+    | application log. Uses the application cache; set to 0 to log every time.
+    |
+    */
+
+    'log_throttle_minutes' => (int) env('WATCHTOWER_LOG_THROTTLE', 60),
 ];
