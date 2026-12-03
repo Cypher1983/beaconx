@@ -54,3 +54,55 @@ jobs:
 
       - name: Run tests
         run: vendor/bin/pest
+
+  # Runs tests/Integration against real database servers, so the
+  # driver-specific metric queries are checked, not only SQLite.
+  database:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: MySQL 8.4
+            driver: mysql
+            image: mysql:8.4
+            port: 3306
+            username: root
+            database: beaconx
+            extension: pdo_mysql
+            # 127.0.0.1, not the socket: the image's first-start init server only listens on the socket
+            health: --health-cmd="mysqladmin ping -h 127.0.0.1" --health-interval=5s --health-timeout=5s --health-retries=30
+
+    name: ${{ matrix.name }}
+
+    services:
+      db:
+        image: ${{ matrix.image }}
+        env:
+          MYSQL_ROOT_PASSWORD: 'Beaconx!Passw0rd'
+          MYSQL_DATABASE: beaconx
+        ports:
+          - ${{ matrix.port }}:${{ matrix.port }}
+        options: ${{ matrix.health }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo, pdo_sqlite, sqlite3, openssl, ${{ matrix.extension }}
+          coverage: none
+
+      - name: Install dependencies
+        run: composer update --prefer-dist --no-interaction --no-progress
+
+      - name: Run integration tests
+        run: composer test:integration
+        env:
+          DB_INTEGRATION_DRIVER: ${{ matrix.driver }}
+          DB_INTEGRATION_PORT: ${{ matrix.port }}
+          DB_INTEGRATION_DATABASE: ${{ matrix.database }}
+          DB_INTEGRATION_USERNAME: ${{ matrix.username }}
+          DB_INTEGRATION_PASSWORD: 'Beaconx!Passw0rd'
