@@ -3,6 +3,8 @@
 namespace WatchTowerX\BeaconX\Commands;
 
 use Illuminate\Console\Command;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use WatchTowerX\BeaconX\Beacon;
 
@@ -32,7 +34,16 @@ class TransmitMetrics extends Command
         try {
             $request = Http::withHeaders(['X-Beacon-Token' => $token])
                 ->withUserAgent('BeaconX/' . (Beacon::version() ?? 'unknown'))
-                ->timeout(10);
+                ->timeout(10)
+                // Try again (after 1s, 2s, ...) when the hub is unreachable or
+                // overloaded; other errors would only fail the same way again
+                ->retry(
+                    max(0, (int) config('beacon.retries', 2)) + 1,
+                    fn (int $attempt) => $attempt * 1000,
+                    fn (\Throwable $e) => $e instanceof ConnectionException
+                        || ($e instanceof RequestException && ($e->response->serverError() || $e->response->status() === 429)),
+                    false
+                );
 
             // Skip certificate verification unless enabled (hubs with self-signed certs)
             if (!config('beacon.verify_ssl')) {

@@ -62,6 +62,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Transmit Retries
+    |--------------------------------------------------------------------------
+    |
+    | How many times beacon:transmit tries again when the hub cannot be
+    | reached or answers with a server error (5xx) or 429, waiting 1 second,
+    | then 2, and so on. Other responses (e.g. 401, 422) are not retried.
+    | Set to 0 to send once.
+    |
+    */
+
+    'retries' => (int) env('WATCHTOWER_RETRIES', 2),
+
+    /*
+    |--------------------------------------------------------------------------
     | Warning Log Throttle
     |--------------------------------------------------------------------------
     |

@@ -1,8 +1,10 @@
 <?php
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use WatchTowerX\BeaconX\Beacon;
 
 beforeEach(function () {
@@ -65,4 +67,60 @@ it('fails when the request throws', function () {
     $this->artisan('beacon:transmit')
         ->expectsOutputToContain('connection refused')
         ->assertFailed();
+});
+
+it('retries when the hub answers with a server error', function () {
+    Sleep::fake();
+    Http::fake(['*' => Http::sequence()->push('overloaded', 503)->push('ok', 200)]);
+
+    $this->artisan('beacon:transmit')->assertSuccessful();
+
+    Http::assertSentCount(2);
+});
+
+it('retries when the hub cannot be reached', function () {
+    Sleep::fake();
+    $attempts = 0;
+    Http::fake(function () use (&$attempts) {
+        if (++$attempts === 1) {
+            throw new ConnectionException('connection refused');
+        }
+
+        return Http::response('ok', 200);
+    });
+
+    $this->artisan('beacon:transmit')->assertSuccessful();
+
+    expect($attempts)->toBe(2);
+});
+
+it('gives up after the configured retries', function () {
+    Sleep::fake();
+    config(['beacon.retries' => 1]);
+    Http::fake(['*' => Http::response('overloaded', 503)]);
+
+    $this->artisan('beacon:transmit')
+        ->expectsOutputToContain('Status: 503')
+        ->assertFailed();
+
+    Http::assertSentCount(2);
+});
+
+it('does not retry a response that would fail the same way again', function () {
+    Sleep::fake();
+    Http::fake(['*' => Http::response('invalid data', 422)]);
+
+    $this->artisan('beacon:transmit')->assertFailed();
+
+    Http::assertSentCount(1);
+});
+
+it('sends once when retries are disabled', function () {
+    Sleep::fake();
+    config(['beacon.retries' => 0]);
+    Http::fake(['*' => Http::response('overloaded', 503)]);
+
+    $this->artisan('beacon:transmit')->assertFailed();
+
+    Http::assertSentCount(1);
 });

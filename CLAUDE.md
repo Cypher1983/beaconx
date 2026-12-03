@@ -63,6 +63,7 @@ Each metric method is wrapped in try/catch and returns a safe default (0, null, 
 - `query_timeout` - Connect and per-query timeout in seconds for BeaconX's own DB connections (from `WATCHTOWER_DB_TIMEOUT`, default 5)
 - `log_throttle_minutes` - Minutes before the same warning is logged again (from `WATCHTOWER_LOG_THROTTLE`, default 60; 0 disables)
 - `heavy_metrics_ttl` - Minutes to cache schema-wide metrics (from `WATCHTOWER_HEAVY_METRICS_TTL`, default 15; 0 disables)
+- `retries` - Times `beacon:transmit` retries an unreachable hub, 5xx or 429 (from `WATCHTOWER_RETRIES`, default 2; 0 disables)
 
 ## Metric Collection Strategy
 
@@ -291,6 +292,7 @@ From `src/Commands/TransmitMetrics.php`:
 - Body: JSON from `$beacon->emit()`
 - SSL verification skipped via `->withoutVerifying()` unless `beacon.verify_ssl` is true
 - 10-second timeout
+- Retries `beacon.retries` times (1s, 2s, ... apart) on `ConnectionException`, 5xx and 429; never on other 4xx. `emit()` runs once, before the first attempt. Tests use `Sleep::fake()`
 - Logs error if status code not 2xx
 - Returns `Command::FAILURE` on missing config, non-2xx response or any `\Throwable`; `Command::SUCCESS` otherwise
 - `--dry-run` prints the payload as JSON and sends nothing (no hub URL or token needed)
