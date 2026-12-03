@@ -181,34 +181,36 @@ This package has no build step (pure PHP, no compilation) and no linter configur
 
 ### Adding a New Metric
 
-1. **Create a private method in `src/Beacon.php`**:
+1. **Add a private method to the collector for its category** (see the table under "Beacon and the Collectors"; for a database metric, the matching `Metrics\Database\*` group, as a public method):
    ```php
-   private function getNewMetric(): array
+   private function getNewMetric(): ?int
    {
        try {
            // Collection logic
            return $value;
-       } catch (\Exception $e) {
-           Log::warning('BeaconX: Failed to get new metric', ['error' => $e->getMessage()]);
-           return []; // Safe default
+       } catch (\Throwable $e) {
+           $this->warn('BeaconX: Failed to get new metric', $e);
+           return null; // Safe default
        }
    }
    ```
 
-2. **Register in `emit()` method**:
+2. **Return it from the collector's `collect()`** (for a database metric, call it from `DatabaseMetrics::collect()`, wrapped in `remember()` if it scans the whole schema):
    ```php
-   public function emit(): array
+   public function collect(): array
    {
        return [
-           // ... existing metrics
-           'new_category' => $this->getNewMetric(),
+           // ... existing keys
+           'new_metric' => $this->getNewMetric(),
        ];
    }
    ```
 
+   A new payload category means a new collector in `src/Metrics/` with a `collect()` method, added to `Beacon::emit()` and to the `metric()` map in `tests/Pest.php`. Only ever add keys (see Payload Compatibility).
+
 3. **Update README.md** in "Metrics Collected" section
 
-4. **Add tests** in `tests/Feature/` (map the metric in `metric()` in `tests/Pest.php` if needed), extend `PayloadShapeTest`, and run `composer test`
+4. **Add tests** in `tests/Feature/` (through `metric('category.key')`), extend `PayloadShapeTest`, and run `composer test`
 
 ### Adding Configuration Options
 
