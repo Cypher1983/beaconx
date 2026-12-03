@@ -105,7 +105,12 @@ Add the following keys to your .env file. You can generate the API_TOKEN within 
 ```env
 WATCHTOWER_HUB_URL=https://your-watchtower-hub.com/api/v1/report
 WATCHTOWER_API_TOKEN=your_unique_site_token
+
+# Optional: verify the hub's SSL certificate (default: false)
+WATCHTOWER_VERIFY_SSL=true
 ```
+
+`WATCHTOWER_VERIFY_SSL` defaults to `false` so hubs using self-signed certificates keep working. Set it to `true` in production when the hub has a valid certificate, so the API token cannot be intercepted.
 
 ### Elevated Database Credentials (Optional but Recommended)
 
@@ -734,7 +739,7 @@ A: No, it's optional. The package works without it and will return 0 for lock co
 
 **Q: Can I use BeaconX with HTTP instead of HTTPS?**
 
-A: While possible, HTTPS is strongly recommended for security. BeaconX automatically bypasses SSL verification for self-signed certificates in development environments.
+A: While possible, HTTPS is strongly recommended for security. By default BeaconX skips SSL certificate verification so self-signed hub certificates work; set `WATCHTOWER_VERIFY_SSL=true` to enforce verification in production.
 
 ### Configuration
 
@@ -839,7 +844,7 @@ php artisan beacon:transmit --verbose
 
 **Q: Certificate SSL errors when transmitting**
 
-A: BeaconX automatically bypasses SSL verification. If you're still getting errors, check if:
+A: SSL verification is skipped unless `WATCHTOWER_VERIFY_SSL=true`. If verification is enabled and the hub uses a self-signed certificate, either install a valid certificate or set it back to `false`. If you're still getting errors, check if:
 
 1. HTTPS connectivity works from your server
 2. Certificate chain is complete
