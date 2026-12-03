@@ -126,6 +126,7 @@ These settings have sensible defaults and rarely need changing:
 | `WATCHTOWER_DB_TIMEOUT` | `5` | Seconds BeaconX waits to connect to the database and for each monitoring query. BeaconX opens its own copy of the connection with these timeouts (one extra connection per run, two if `DB_MONITOR_CONNECTION` is set), so your application's connections are unaffected. |
 | `WATCHTOWER_LOG_THROTTLE` | `60` | Minutes before the same BeaconX warning is logged again, so a metric that fails every run (e.g. missing privileges) does not flood your log. `0` logs every time. Uses your application cache (no throttling with the `array` driver). |
 | `WATCHTOWER_HEAVY_METRICS_TTL` | `15` | Minutes to cache metrics that scan the whole schema: database size, largest tables, table fragmentation, tables without a primary key, unused indexes and SQL Server fragmented indexes. `0` disables caching. |
+| `WATCHTOWER_RETRIES` | `2` | Times `beacon:transmit` tries again when the hub cannot be reached or answers with a server error (5xx) or 429, waiting 1 second, then 2, and so on. Other responses, such as 401 or 422, are not retried. `0` sends once. Each attempt has a 10-second timeout, so a hub that never answers holds the command for about 33 seconds with the default. |
 
 ### Elevated Database Credentials (Optional but Recommended)
 
