@@ -3,6 +3,7 @@
 namespace WatchTowerX\BeaconX\Metrics;
 
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
+use WatchTowerX\BeaconX\Metrics\System\ProcStat;
 
 /**
  * Host metrics: disk, memory, CPU, network, disk I/O and uptime.
@@ -74,6 +75,18 @@ class SystemMetrics
                 }
                 return 0;
             }
+
+            // CPU usage over half a second. /proc/stat is Linux-only; elsewhere
+            // (macOS, BSD) fall back to the load average per core
+            $before = @file_get_contents('/proc/stat');
+            if ($before !== false) {
+                usleep(500000);
+                $busy = ProcStat::busyPercent($before, (string) @file_get_contents('/proc/stat'));
+                if ($busy !== null) {
+                    return $busy;
+                }
+            }
+
             $load = @sys_getloadavg();
             if (!$load) return 0;
             $cpuCount = (int) @shell_exec('nproc') ?: 1;
