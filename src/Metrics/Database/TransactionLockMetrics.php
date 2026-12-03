@@ -58,7 +58,16 @@ class TransactionLockMetrics extends MetricGroup
         }
     }
 
+    /**
+     * Deadlocks since the previous report (null on the first). Servers only
+     * count them since start-up.
+     */
     public function getDbDeadlockCount(): ?int
+    {
+        return $this->counters->sinceLast('deadlocks', $this->totalDeadlocks());
+    }
+
+    private function totalDeadlocks(): ?int
     {
         try {
             $driver = $this->connections->monitorDriver();
