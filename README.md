@@ -1,6 +1,7 @@
 # BeaconX
 
 [![Tests](https://github.com/Cypher1983/beaconx/actions/workflows/tests.yml/badge.svg)](https://github.com/Cypher1983/beaconx/actions/workflows/tests.yml)
+[![PHP](https://img.shields.io/badge/php-%5E8.1-777BB4?logo=php&logoColor=white)](composer.json)
 
 **The Official Monitoring Signal for WatchTowerX.**
 
