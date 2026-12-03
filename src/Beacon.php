@@ -6,10 +6,12 @@ use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
+use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 
 class Beacon
 {
+    use LogsThrottledWarnings;
+
     /** @var array<string, string> Timeout-protected connection names, keyed by source connection */
     private array $timeoutConnections = [];
 
@@ -59,26 +61,6 @@ class Beacon
         $payload['meta']['collection_ms'] = (int) round((hrtime(true) - $start) / 1e6);
 
         return $payload;
-    }
-
-    /**
-     * Log a warning at most once per throttle window for each distinct message,
-     * so a metric that fails on every run does not flood the application log.
-     * Logs unthrottled if the cache is unavailable.
-     */
-    private function warn(string $message, \Throwable $e): void
-    {
-        $minutes = (int) config('beacon.log_throttle_minutes', 60);
-
-        try {
-            if ($minutes > 0 && !Cache::add('beaconx:warned:' . md5($message), true, now()->addMinutes($minutes))) {
-                return;
-            }
-        } catch (\Throwable $cacheError) {
-            // Cache unavailable: fall through and log without throttling
-        }
-
-        Log::warning($message, ['error' => $e->getMessage()]);
     }
 
     /**
