@@ -465,7 +465,7 @@ class Beacon
             $idleInTxn = $this->getDbIdleInTransactionConnections();
             $replicationSlotLag = $this->getDbReplicationSlotWalRetentionMb();
             $forcedCheckpointRatio = $this->getDbForcedCheckpointRatio();
-            $fragmentedIndexes = $this->remember('mssql_fragmented_indexes', fn () => $this->getDbMssqlFragmentedIndexes());
+            $fragmentedIndexes = $this->remember('mssql_fragmented_indexes', fn () => $this->getDbMssqlFragmentedIndexes()) ?? [];
             $mssqlCompilations = $this->getDbMssqlSqlCompilationsPerSec();
 
             return [
@@ -1396,12 +1396,16 @@ class Beacon
         }
     }
 
-    private function getDbMssqlFragmentedIndexes(): array
+    /**
+     * null when unsupported or failed, [] when no index is fragmented, so a
+     * healthy result can be cached without caching a failure.
+     */
+    private function getDbMssqlFragmentedIndexes(): ?array
     {
         try {
             $driver = $this->monitorDriver();
 
-            if ($driver !== 'sqlsrv') return [];
+            if ($driver !== 'sqlsrv') return null;
 
             $rows = $this->monitorDb()->select(
                 "SELECT TOP 5
@@ -1422,7 +1426,7 @@ class Beacon
             ], $rows);
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get fragmented indexes', $e);
-            return [];
+            return null;
         }
     }
 
