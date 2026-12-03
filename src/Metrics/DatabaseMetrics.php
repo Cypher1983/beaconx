@@ -18,6 +18,30 @@ use WatchTowerX\BeaconX\Metrics\Database\TransactionLockMetrics;
  */
 class DatabaseMetrics
 {
+    /**
+     * Every metric key of the healthy response, in order. The unhealthy
+     * response reports them all as null (lists as []), so the hub always gets
+     * the same shape.
+     */
+    private const METRIC_KEYS = [
+        'locks', 'connections_active', 'connections_max', 'connections_used_pct',
+        'long_running_queries', 'waiting_queries', 'idle_in_transaction_connections',
+        'oldest_open_txn_seconds', 'deadlocks', 'row_lock_waits', 'row_lock_avg_wait_ms',
+        'undo_history_length', 'aborted_connections', 'thread_cache_hit_ratio',
+        'slow_queries', 'tmp_tables_to_disk_pct', 'full_table_scans',
+        'table_fragmentation_mb', 'tables_without_pk', 'buffer_pool_hit_ratio',
+        'bgwriter_backend_writes', 'forced_checkpoint_ratio',
+        'replication_slot_wal_retention_mb', 'page_life_expectancy',
+        'mssql_buffer_cache_hit_ratio', 'mssql_batch_requests_per_sec',
+        'mssql_sql_compilations_per_sec', 'mssql_tempdb_used_mb',
+        'mssql_fragmented_indexes', 'replication_lag_seconds', 'binlog_disk_usage_mb',
+        'size_mb', 'dead_tuples', 'unused_indexes', 'autovacuum_max_staleness_seconds',
+        'largest_tables',
+    ];
+
+    /** Metric keys whose value is a list, reported as [] rather than null */
+    private const LIST_KEYS = ['mssql_fragmented_indexes', 'largest_tables'];
+
     private ConnectionActivityMetrics $activity;
 
     private TransactionLockMetrics $locks;
@@ -51,11 +75,10 @@ class DatabaseMetrics
             $latency = microtime(true) - $start;
 
             if ($latency > $maxTimeout) {
-                return [
-                    'status' => 'unhealthy',
-                    'error' => "Database query timeout (>{$maxTimeout}s)",
-                    'latency_ms' => (float) number_format($latency * 1000, 2, '.', ''),
-                ];
+                return $this->unhealthy(
+                    "Database query timeout (>{$maxTimeout}s)",
+                    (float) number_format($latency * 1000, 2, '.', '')
+                );
             }
 
             $locks = $this->locks->getDatabaseLockCount();
@@ -94,7 +117,7 @@ class DatabaseMetrics
 
             return [
                 'status' => 'healthy',
-                'driver' => config('database.connections.' . config('database.default') . '.driver'),
+                'driver' => $this->appDriver(),
                 'latency_ms' => (float) number_format($latency * 1000, 2, '.', ''),
                 'locks' => $locks,
                 'connections_active' => $connections['active'],
@@ -134,12 +157,31 @@ class DatabaseMetrics
                 'largest_tables' => $largestTables,
             ];
         } catch (\Throwable $e) {
-            return [
-                'status' => 'unhealthy',
-                'error' => $e->getMessage(),
-                'latency_ms' => 0,
-            ];
+            return $this->unhealthy($e->getMessage(), 0);
         }
+    }
+
+    /**
+     * The healthy response's keys plus 'error', with every metric empty.
+     */
+    private function unhealthy(string $error, float|int $latencyMs): array
+    {
+        $metrics = array_fill_keys(self::METRIC_KEYS, null);
+        foreach (self::LIST_KEYS as $key) {
+            $metrics[$key] = [];
+        }
+
+        return [
+            'status' => 'unhealthy',
+            'error' => $error,
+            'driver' => $this->appDriver(),
+            'latency_ms' => $latencyMs,
+        ] + $metrics;
+    }
+
+    private function appDriver(): ?string
+    {
+        return config('database.connections.' . config('database.default') . '.driver');
     }
 
     /**
