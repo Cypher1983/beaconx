@@ -415,7 +415,7 @@ class Beacon
             $mssqlTempdbMb = $this->getDbMssqlTempdbUsageMb();
             $binlogDiskMb = $this->getDbBinlogDiskUsageMb();
             $threadCacheHitRatio = $this->getDbThreadCacheHitRatio();
-            $tablesWithoutPk = $this->getDbTablesWithoutPrimaryKey();
+            $tablesWithoutPk = $this->remember('tables_without_pk', fn () => $this->getDbTablesWithoutPrimaryKey());
             $idleInTxn = $this->getDbIdleInTransactionConnections();
             $replicationSlotLag = $this->getDbReplicationSlotWalRetentionMb();
             $forcedCheckpointRatio = $this->getDbForcedCheckpointRatio();
