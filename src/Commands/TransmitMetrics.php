@@ -40,7 +40,7 @@ class TransmitMetrics extends Command
                 $this->error("Response: " . substr($body, 0, 500));
             }
             return self::FAILURE;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $this->error('❌ Failed to transmit signal: ' . $e->getMessage());
             return self::FAILURE;
         }
