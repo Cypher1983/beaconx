@@ -108,12 +108,31 @@ class Beacon
     }
 
     /**
+     * The installed BeaconX package version (e.g. "v8.4.0"), or null if
+     * Composer's runtime API cannot report it.
+     */
+    public static function version(): ?string
+    {
+        try {
+            if (class_exists(\Composer\InstalledVersions::class)
+                && \Composer\InstalledVersions::isInstalled('watchtowerx/beaconx')) {
+                return \Composer\InstalledVersions::getPrettyVersion('watchtowerx/beaconx');
+            }
+        } catch (\Throwable $e) {
+            // Version is informational only
+        }
+
+        return null;
+    }
+
+    /**
      * Describes the report itself: when it was collected and by which beacon.
      */
     private function getMeta(): array
     {
         return [
             'collected_at' => gmdate('Y-m-d\TH:i:s\Z'),
+            'beaconx_version' => self::version(),
         ];
     }
 
