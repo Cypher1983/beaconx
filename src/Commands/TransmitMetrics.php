@@ -8,11 +8,19 @@ use WatchTowerX\BeaconX\Beacon;
 
 class TransmitMetrics extends Command
 {
-    protected $signature = 'beacon:transmit';
+    protected $signature = 'beacon:transmit {--dry-run : Print the payload as JSON instead of sending it}';
     protected $description = 'Transmit health signal to WatchTowerX Hub';
 
     public function handle(Beacon $beacon): int
     {
+        if ($this->option('dry-run')) {
+            $this->line(json_encode(
+                $beacon->emit(),
+                JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE
+            ));
+            return self::SUCCESS;
+        }
+
         $url = config('beacon.hub_url');
         $token = config('beacon.token');
 
