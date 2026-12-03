@@ -134,6 +134,18 @@ jobs:
           extensions: pdo, pdo_sqlite, sqlite3, openssl, ${{ matrix.extension }}
           coverage: none
 
+      # pdo_sqlsrv needs Microsoft's ODBC driver, which the runner image lacks
+      - name: Install the Microsoft ODBC driver
+        if: matrix.driver == 'sqlsrv'
+        run: |
+          sudo apt-get update
+          if ! apt-cache show msodbcsql18 > /dev/null 2>&1; then
+            curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg
+            curl -fsSL "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/prod.list" | sudo tee /etc/apt/sources.list.d/mssql-release.list
+            sudo apt-get update
+          fi
+          sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18
+
       - name: Install dependencies
         run: composer update --prefer-dist --no-interaction --no-progress
 
