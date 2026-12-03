@@ -20,6 +20,8 @@ it('collects every SQL Server metric without a warning', function () {
 });
 
 it('reports the metrics every SQL Server has', function (string $key) {
+    // Counters reported per interval are null until there is a previous reading
+    metric('database');
     [$db] = collectDatabaseWithWarnings();
 
     expect($db[$key])->not->toBeNull("{$key} is null");

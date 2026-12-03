@@ -27,6 +27,8 @@ it('collects every PostgreSQL metric without an unexpected warning', function ()
 });
 
 it('reports the metrics every PostgreSQL server has', function (string $key) {
+    // Counters reported per interval are null until there is a previous reading
+    metric('database');
     [$db] = collectDatabaseWithWarnings();
 
     expect($db[$key])->not->toBeNull("{$key} is null");
