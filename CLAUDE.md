@@ -338,14 +338,18 @@ From `composer.json`:
 "require": {
     "php": "^8.1",
     "illuminate/support": "^10.0|^11.0|^12.0|^13.0",
+    "illuminate/cache": "^10.0|^11.0|^12.0|^13.0",
     "illuminate/console": "^10.0|^11.0|^12.0|^13.0",
-    "illuminate/http": "^10.0|^11.0|^12.0|^13.0"
+    "illuminate/database": "^10.0|^11.0|^12.0|^13.0",
+    "illuminate/http": "^10.0|^11.0|^12.0|^13.0",
+    "guzzlehttp/guzzle": "^7.2|^8.0"
 }
 ```
 
 - Supports Laravel 10, 11, 12, and 13
-- Only 3 Illuminate packages; no external monitoring libraries
-- Uses native PHP for system metrics
+- Guzzle is declared because Laravel 10 only suggests it, and the HTTP client needs it to transmit; allow both 7 and 8 (Laravel 13 installs Guzzle 8)
+- `ext-openssl` is suggested (SSL expiry check); dev-only: `orchestra/testbench`, `pestphp/pest`
+- No external monitoring libraries; uses native PHP for system metrics
 
 ## Graceful Degradation Philosophy
 
