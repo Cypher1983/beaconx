@@ -699,7 +699,7 @@ BeaconX collects 36 database metrics across MySQL/MariaDB, PostgreSQL, and SQL S
 
 ### Security Monitoring
 
-- **SSL Certificate Expiry:** Days until SSL certificate expires
+- **SSL Certificate Expiry:** Seconds until the `APP_URL` SSL certificate expires (negative once expired; `null` for `http://` URLs or when the host cannot be reached)
 - **File Permissions:** Read/write access for critical files (.env, storage, cache directories)
 
 ### Operational Metrics
