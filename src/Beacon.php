@@ -40,6 +40,8 @@ class Beacon
             'security' => [
                 'ssl_expiry' => $this->getSSLCertificateExpiry(),
                 'file_permissions' => $this->checkFilePermissions(),
+                // Debug mode in production exposes stack traces and environment details
+                'debug_mode' => (bool) config('app.debug'),
             ],
             'logs' => $this->getLogSizes(),
             'sessions' => [
