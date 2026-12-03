@@ -1,8 +1,9 @@
 <?php
 
 use Illuminate\Support\Facades\Schema;
-use WatchTowerX\BeaconX\Beacon;
+use WatchTowerX\BeaconX\Database\MonitorConnections;
 use WatchTowerX\BeaconX\Metrics\CacheMetrics;
+use WatchTowerX\BeaconX\Metrics\DatabaseMetrics;
 use WatchTowerX\BeaconX\Metrics\LogMetrics;
 use WatchTowerX\BeaconX\Metrics\PerformanceMetrics;
 use WatchTowerX\BeaconX\Metrics\SecurityMetrics;
@@ -20,34 +21,30 @@ uses(TestCase::class)
     ->in('Feature');
 
 /**
- * Collect one part of the payload, addressed by its path in emit(), without
- * running the slow system metrics. This is the only place tests reach into
- * Beacon's internals, so restructuring Beacon only changes this map.
+ * Collect one part of the payload, addressed by its path in emit() (e.g.
+ * 'workload' or 'sessions.active'), without running the slow system metrics.
+ * This is the only place tests name the collector classes, so restructuring
+ * them only changes this map.
  */
 function metric(string $path): mixed
 {
-    $beacon = function (string $method) {
-        $reflection = new ReflectionMethod(Beacon::class, $method);
-        $reflection->setAccessible(true);
+    [$category, $key] = array_pad(explode('.', $path, 2), 2, null);
 
-        return $reflection->invoke(new Beacon());
-    };
-
-    $metrics = [
-        'workload' => fn () => (new WorkloadMetrics())->collect(),
-        'database' => fn () => $beacon('getDatabaseHealth'),
-        'cache' => fn () => (new CacheMetrics())->collect(),
-        'performance.avg_response_time' => fn () => (new PerformanceMetrics())->collect()['avg_response_time'],
-        'security.ssl_expiry' => fn () => (new SecurityMetrics())->collect()['ssl_expiry'],
-        'security.file_permissions' => fn () => (new SecurityMetrics())->collect()['file_permissions'],
-        'security.maintenance_mode' => fn () => (new SecurityMetrics())->collect()['maintenance_mode'],
-        'logs' => fn () => (new LogMetrics())->collect(),
-        'sessions.active' => fn () => (new SessionMetrics())->collect()['active'],
+    $collectors = [
+        'workload' => fn () => new WorkloadMetrics(),
+        'database' => fn () => new DatabaseMetrics(new MonitorConnections()),
+        'cache' => fn () => new CacheMetrics(),
+        'performance' => fn () => new PerformanceMetrics(),
+        'security' => fn () => new SecurityMetrics(),
+        'logs' => fn () => new LogMetrics(),
+        'sessions' => fn () => new SessionMetrics(),
     ];
 
-    if (!isset($metrics[$path])) {
-        throw new InvalidArgumentException("No metric mapped for '{$path}'");
+    if (!isset($collectors[$category])) {
+        throw new InvalidArgumentException("No collector mapped for '{$category}'");
     }
 
-    return $metrics[$path]();
+    $result = $collectors[$category]()->collect();
+
+    return $key === null ? $result : $result[$key];
 }
