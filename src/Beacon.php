@@ -236,6 +236,15 @@ class Beacon
     }
 
     /**
+     * The application's database (schema) name. Schema-scoped metrics inspect
+     * this database even when queries run on the monitoring connection.
+     */
+    private function appDatabaseName(): ?string
+    {
+        return config('database.connections.' . config('database.default') . '.database');
+    }
+
+    /**
      * Register (once per run) a copy of the $source connection with connect and
      * statement timeouts, so a hung database cannot block the beacon. A failed
      * connection is remembered so later metrics fail fast instead of each
@@ -649,12 +658,11 @@ class Beacon
     private function getDbSizeMb(): ?float
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
-            $dbName = config("database.connections.{$defaultConnection}.database");
+            $driver = $this->monitorDriver();
+            $dbName = $this->appDatabaseName();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = DB::selectOne(
+                $row = $this->monitorDb()->selectOne(
                     "SELECT ROUND(SUM(data_length + index_length) / 1024 / 1024, 2) AS size_mb
                      FROM information_schema.tables WHERE table_schema = ?",
                     [$dbName]
@@ -663,13 +671,13 @@ class Beacon
             }
 
             if ($driver === 'pgsql') {
-                $row = DB::selectOne('SELECT ROUND(pg_database_size(current_database()) / 1024.0 / 1024.0, 2) AS size_mb');
+                $row = $this->monitorDb()->selectOne('SELECT ROUND(pg_database_size(current_database()) / 1024.0 / 1024.0, 2) AS size_mb');
                 return $row ? (float) $row->size_mb : null;
             }
 
             if ($driver === 'sqlsrv') {
                 try {
-                    $row = DB::selectOne(
+                    $row = $this->monitorDb()->selectOne(
                         "SELECT ROUND(SUM(size) * 8.0 / 1024, 2) AS size_mb FROM sys.database_files WHERE type_desc = 'ROWS'"
                     );
                     return $row ? (float) $row->size_mb : null;
@@ -783,12 +791,11 @@ class Beacon
     private function getDbLargestTables(): array
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
-            $dbName = config("database.connections.{$defaultConnection}.database");
+            $driver = $this->monitorDriver();
+            $dbName = $this->appDatabaseName();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $rows = DB::select(
+                $rows = $this->monitorDb()->select(
                     "SELECT table_name AS table_name, ROUND((data_length + index_length) / 1024 / 1024, 2) AS size_mb
                      FROM information_schema.tables
                      WHERE table_schema = ?
@@ -799,7 +806,7 @@ class Beacon
             }
 
             if ($driver === 'pgsql') {
-                $rows = DB::select(
+                $rows = $this->monitorDb()->select(
                     "SELECT relname AS table_name, ROUND(pg_total_relation_size(relid) / 1024.0 / 1024.0, 2) AS size_mb
                      FROM pg_stat_user_tables
                      ORDER BY pg_total_relation_size(relid) DESC LIMIT 5"
@@ -809,7 +816,7 @@ class Beacon
 
             if ($driver === 'sqlsrv') {
                 try {
-                    $rows = DB::select(
+                    $rows = $this->monitorDb()->select(
                         "SELECT TOP 5 t.name AS table_name,
                             ROUND((SUM(a.total_pages) * 8) / 1024.0, 2) AS size_mb
                          FROM sys.tables t
@@ -993,12 +1000,11 @@ class Beacon
     private function getDbTmpTableDiskRatio(): ?float
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if (!in_array($driver, ['mysql', 'mariadb'], true)) return null;
 
-            $rows = DB::select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Created_tmp_disk_tables','Created_tmp_tables')");
+            $rows = $this->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Created_tmp_disk_tables','Created_tmp_tables')");
             $stats = [];
             foreach ($rows as $row) {
                 $stats[$row->Variable_name] = (int) $row->Value;
@@ -1017,12 +1023,11 @@ class Beacon
     private function getDbFullTableScanRate(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if (!in_array($driver, ['mysql', 'mariadb'], true)) return null;
 
-            $rows = DB::select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Select_scan','Select_full_join')");
+            $rows = $this->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Select_scan','Select_full_join')");
             $total = 0;
             foreach ($rows as $row) {
                 $total += (int) $row->Value;
@@ -1038,13 +1043,12 @@ class Beacon
     private function getDbTableFragmentationMb(): ?float
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if (!in_array($driver, ['mysql', 'mariadb'], true)) return null;
 
-            $dbName = config("database.connections.{$defaultConnection}.database");
-            $row = DB::selectOne(
+            $dbName = $this->appDatabaseName();
+            $row = $this->monitorDb()->selectOne(
                 "SELECT ROUND(SUM(DATA_FREE) / 1024 / 1024, 2) AS fragmented_mb
                  FROM information_schema.tables
                  WHERE table_schema = ? AND DATA_FREE > 0",
@@ -1159,12 +1163,11 @@ class Beacon
     private function getDbBinlogDiskUsageMb(): ?float
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if (!in_array($driver, ['mysql', 'mariadb'], true)) return null;
 
-            $rows = DB::select('SHOW BINARY LOGS');
+            $rows = $this->monitorDb()->select('SHOW BINARY LOGS');
             if (empty($rows)) return null;
 
             $totalBytes = array_sum(array_map(fn($r) => (int) ($r->File_size ?? $r->{'File_size'} ?? 0), $rows));
@@ -1200,12 +1203,11 @@ class Beacon
     private function getDbTablesWithoutPrimaryKey(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
-            $dbName = config("database.connections.{$defaultConnection}.database");
+            $driver = $this->monitorDriver();
+            $dbName = $this->appDatabaseName();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = DB::selectOne(
+                $row = $this->monitorDb()->selectOne(
                     "SELECT COUNT(*) AS cnt
                      FROM information_schema.tables t
                      LEFT JOIN information_schema.table_constraints c
@@ -1221,7 +1223,7 @@ class Beacon
             }
 
             if ($driver === 'pgsql') {
-                $row = DB::selectOne(
+                $row = $this->monitorDb()->selectOne(
                     "SELECT COUNT(*) AS cnt
                      FROM information_schema.tables t
                      LEFT JOIN information_schema.table_constraints c
