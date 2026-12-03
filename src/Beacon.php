@@ -657,7 +657,14 @@ class Beacon
             $driver = config("database.connections.{$defaultConnection}.driver");
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = DB::selectOne("SELECT COUNT(*) AS cnt FROM information_schema.PROCESSLIST WHERE STATE != '' AND STATE != 'Sleep' AND STATE LIKE '%wait%'");
+                // Exclude server threads, e.g. the event scheduler's permanent
+                // "Waiting on empty queue" state and replication I/O waits.
+                $row = DB::selectOne(
+                    "SELECT COUNT(*) AS cnt FROM information_schema.PROCESSLIST
+                     WHERE STATE != '' AND STATE != 'Sleep' AND STATE LIKE '%wait%'
+                       AND COMMAND NOT IN ('Sleep', 'Daemon', 'Binlog Dump', 'Binlog Dump GTID')
+                       AND USER NOT IN ('system user', 'event_scheduler')"
+                );
                 return $row ? (int) $row->cnt : null;
             }
 
