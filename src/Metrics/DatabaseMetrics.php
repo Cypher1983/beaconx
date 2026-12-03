@@ -3,11 +3,11 @@
 namespace WatchTowerX\BeaconX\Metrics;
 
 use Illuminate\Support\Facades\Cache;
-use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 use WatchTowerX\BeaconX\Database\MonitorConnections;
 use WatchTowerX\BeaconX\Metrics\Database\BufferIndexMetrics;
 use WatchTowerX\BeaconX\Metrics\Database\ConnectionActivityMetrics;
 use WatchTowerX\BeaconX\Metrics\Database\ReplicationPostgresMetrics;
+use WatchTowerX\BeaconX\Metrics\Database\SqlServerCounterMetrics;
 use WatchTowerX\BeaconX\Metrics\Database\StorageMetrics;
 use WatchTowerX\BeaconX\Metrics\Database\TransactionLockMetrics;
 
@@ -18,8 +18,6 @@ use WatchTowerX\BeaconX\Metrics\Database\TransactionLockMetrics;
  */
 class DatabaseMetrics
 {
-    use LogsThrottledWarnings;
-
     private ConnectionActivityMetrics $activity;
 
     private TransactionLockMetrics $locks;
@@ -30,13 +28,16 @@ class DatabaseMetrics
 
     private ReplicationPostgresMetrics $replication;
 
+    private SqlServerCounterMetrics $sqlServer;
+
     public function __construct(private MonitorConnections $connections)
     {
-        $this->replication = new ReplicationPostgresMetrics($connections);
-        $this->bufferIndex = new BufferIndexMetrics($connections);
-        $this->storage = new StorageMetrics($connections);
-        $this->locks = new TransactionLockMetrics($connections);
         $this->activity = new ConnectionActivityMetrics($connections);
+        $this->locks = new TransactionLockMetrics($connections);
+        $this->storage = new StorageMetrics($connections);
+        $this->bufferIndex = new BufferIndexMetrics($connections);
+        $this->replication = new ReplicationPostgresMetrics($connections);
+        $this->sqlServer = new SqlServerCounterMetrics($connections);
     }
 
     public function collect(): array
@@ -80,8 +81,8 @@ class DatabaseMetrics
             $tableFragmentation = $this->remember('table_fragmentation_mb', fn () => $this->storage->getDbTableFragmentationMb());
             $bgwriterPressure = $this->replication->getDbBgwriterBackendWrites();
             $mssqlBufferCacheHit = $this->bufferIndex->getDbMssqlBufferCacheHitRatio();
-            $mssqlBatchRequests = $this->getDbMssqlBatchRequestsPerSec();
-            $mssqlTempdbMb = $this->getDbMssqlTempdbUsageMb();
+            $mssqlBatchRequests = $this->sqlServer->getDbMssqlBatchRequestsPerSec();
+            $mssqlTempdbMb = $this->sqlServer->getDbMssqlTempdbUsageMb();
             $binlogDiskMb = $this->storage->getDbBinlogDiskUsageMb();
             $threadCacheHitRatio = $this->activity->getDbThreadCacheHitRatio();
             $tablesWithoutPk = $this->remember('tables_without_pk', fn () => $this->storage->getDbTablesWithoutPrimaryKey());
@@ -89,7 +90,7 @@ class DatabaseMetrics
             $replicationSlotLag = $this->replication->getDbReplicationSlotWalRetentionMb();
             $forcedCheckpointRatio = $this->replication->getDbForcedCheckpointRatio();
             $fragmentedIndexes = $this->remember('mssql_fragmented_indexes', fn () => $this->bufferIndex->getDbMssqlFragmentedIndexes()) ?? [];
-            $mssqlCompilations = $this->getDbMssqlSqlCompilationsPerSec();
+            $mssqlCompilations = $this->sqlServer->getDbMssqlSqlCompilationsPerSec();
 
             return [
                 'status' => 'healthy',
@@ -176,64 +177,5 @@ class DatabaseMetrics
         }
 
         return $value;
-    }
-
-    private function getDbMssqlBatchRequestsPerSec(): ?int
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if ($driver !== 'sqlsrv') return null;
-
-            $row = $this->connections->monitorDb()->selectOne(
-                "SELECT cntr_value FROM sys.dm_os_performance_counters
-                 WHERE counter_name = 'Batch Requests/sec'
-                 AND object_name LIKE '%SQL Statistics%'"
-            );
-
-            return $row ? (int) $row->cntr_value : null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get MSSQL batch requests/sec', $e);
-            return null;
-        }
-    }
-
-    private function getDbMssqlTempdbUsageMb(): ?float
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if ($driver !== 'sqlsrv') return null;
-
-            $row = $this->connections->monitorDb()->selectOne(
-                "SELECT ROUND(SUM(version_store_reserved_page_count
-                    + internal_object_reserved_page_count + user_object_reserved_page_count) * 8.0 / 1024, 2) AS used_mb
-                 FROM tempdb.sys.dm_db_file_space_usage"
-            );
-
-            return $row && $row->used_mb !== null ? (float) $row->used_mb : null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get tempdb usage', $e);
-            return null;
-        }
-    }
-
-    private function getDbMssqlSqlCompilationsPerSec(): ?int
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if ($driver !== 'sqlsrv') return null;
-
-            $row = $this->connections->monitorDb()->selectOne(
-                "SELECT cntr_value FROM sys.dm_os_performance_counters
-                 WHERE counter_name = 'SQL Compilations/sec'
-                 AND object_name LIKE '%SQL Statistics%'"
-            );
-            return $row ? (int) $row->cntr_value : null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get SQL compilations/sec', $e);
-            return null;
-        }
     }
 }
