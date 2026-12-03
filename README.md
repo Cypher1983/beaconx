@@ -741,7 +741,7 @@ BeaconX collects 36 database metrics across MySQL/MariaDB, PostgreSQL, and SQL S
 - **Identity:** The APP_NAME defined in your client application
 - **PHP Version:** Current PHP version
 - **Laravel Version:** Current Laravel framework version
-- **Operating System:** PHP's OS family (`Windows`, `Linux`, `Darwin`, `BSD`, `Solaris` or `Unknown`). Explains why network I/O, disk I/O and uptime are 0 on Windows
+- **Operating System:** PHP's OS family (`Windows`, `Linux`, `Darwin`, `BSD`, `Solaris` or `Unknown`). Explains why network I/O and disk I/O are 0 on Windows
 
 ## Security
 
