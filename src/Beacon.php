@@ -1278,8 +1278,17 @@ class Beacon
             $url = parse_url(config('app.url'), PHP_URL_HOST);
             if (!$url) return null;
 
+            // Capture the certificate without verifying it, so an expired or
+            // self-signed certificate is still read and reported.
             $context = stream_context_create([
-                "ssl" => ["capture_peer_cert" => true]
+                "ssl" => [
+                    "capture_peer_cert" => true,
+                    "verify_peer" => false,
+                    "verify_peer_name" => false,
+                    "allow_self_signed" => true,
+                    "SNI_enabled" => true,
+                    "peer_name" => $url,
+                ]
             ]);
 
             $fp = @stream_socket_client("ssl://{$url}:443", $errno, $errstr, 30, STREAM_CLIENT_CONNECT, $context);
