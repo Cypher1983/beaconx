@@ -394,7 +394,7 @@ class Beacon
             $deadlocks = $this->getDbDeadlockCount();
             $bufferPoolHitRatio = $this->getDbBufferPoolHitRatio();
             $replicationLag = $this->getDbReplicationLag();
-            $dbSize = $this->getDbSizeMb();
+            $dbSize = $this->remember('size_mb', fn () => $this->getDbSizeMb());
             $deadTuples = $this->getDbDeadTuples();
             $abortedConnections = $this->getDbAbortedConnections();
             $slowQueries = $this->getDbSlowQueryCount();
