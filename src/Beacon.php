@@ -419,7 +419,7 @@ class Beacon
             $idleInTxn = $this->getDbIdleInTransactionConnections();
             $replicationSlotLag = $this->getDbReplicationSlotWalRetentionMb();
             $forcedCheckpointRatio = $this->getDbForcedCheckpointRatio();
-            $fragmentedIndexes = $this->getDbMssqlFragmentedIndexes();
+            $fragmentedIndexes = $this->remember('mssql_fragmented_indexes', fn () => $this->getDbMssqlFragmentedIndexes());
             $mssqlCompilations = $this->getDbMssqlSqlCompilationsPerSec();
 
             return [
