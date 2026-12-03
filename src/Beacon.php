@@ -135,6 +135,7 @@ class Beacon
             'beaconx_version' => self::version(),
             // Tells apart servers that share an APP_NAME; a container ID in Docker
             'hostname' => gethostname() ?: null,
+            'environment' => config('app.env'),
         ];
     }
 
