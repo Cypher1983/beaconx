@@ -409,15 +409,8 @@ class Beacon
     private function getDatabaseLockCount(): ?int
     {
         try {
-            $connection = config('beacon.system_db_connection');
-            $db = $connection ? DB::connection($connection) : DB::connection();
-
-            if ($connection) {
-                $driver = config("database.connections.{$connection}.driver");
-            } else {
-                $defaultConnection = config('database.default');
-                $driver = config("database.connections.{$defaultConnection}.driver");
-            }
+            $db = $this->monitorDb();
+            $driver = $this->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
                 try {
