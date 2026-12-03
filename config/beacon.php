@@ -72,4 +72,17 @@ return [
     */
 
     'log_throttle_minutes' => (int) env('WATCHTOWER_LOG_THROTTLE', 60),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Heavy Metrics Cache TTL
+    |--------------------------------------------------------------------------
+    |
+    | Minutes to cache metrics that scan the whole schema (largest tables,
+    | fragmentation, unused indexes, database size, ...) instead of running
+    | them every minute. Uses the application cache; set to 0 to disable.
+    |
+    */
+
+    'heavy_metrics_ttl' => (int) env('WATCHTOWER_HEAVY_METRICS_TTL', 15),
 ];
