@@ -1186,9 +1186,10 @@ class Beacon
 
             if ($driver !== 'pgsql') return null;
 
-            $row = DB::selectOne(
-                'SELECT checkpoints_timed, checkpoints_req FROM pg_stat_bgwriter'
-            );
+            // PostgreSQL 17 moved checkpoint counters to pg_stat_checkpointer
+            $row = $this->pgServerVersionNum() >= 170000
+                ? DB::selectOne('SELECT num_timed AS checkpoints_timed, num_requested AS checkpoints_req FROM pg_stat_checkpointer')
+                : DB::selectOne('SELECT checkpoints_timed, checkpoints_req FROM pg_stat_bgwriter');
             if (!$row) return null;
 
             $timed = (int) $row->checkpoints_timed;
