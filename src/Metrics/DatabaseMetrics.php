@@ -7,6 +7,7 @@ use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 use WatchTowerX\BeaconX\Database\MonitorConnections;
 use WatchTowerX\BeaconX\Metrics\Database\BufferIndexMetrics;
 use WatchTowerX\BeaconX\Metrics\Database\ConnectionActivityMetrics;
+use WatchTowerX\BeaconX\Metrics\Database\ReplicationPostgresMetrics;
 use WatchTowerX\BeaconX\Metrics\Database\StorageMetrics;
 use WatchTowerX\BeaconX\Metrics\Database\TransactionLockMetrics;
 
@@ -27,8 +28,11 @@ class DatabaseMetrics
 
     private BufferIndexMetrics $bufferIndex;
 
+    private ReplicationPostgresMetrics $replication;
+
     public function __construct(private MonitorConnections $connections)
     {
+        $this->replication = new ReplicationPostgresMetrics($connections);
         $this->bufferIndex = new BufferIndexMetrics($connections);
         $this->storage = new StorageMetrics($connections);
         $this->locks = new TransactionLockMetrics($connections);
@@ -58,14 +62,14 @@ class DatabaseMetrics
             $longRunning = $this->activity->getDbLongRunningQueries();
             $deadlocks = $this->locks->getDbDeadlockCount();
             $bufferPoolHitRatio = $this->bufferIndex->getDbBufferPoolHitRatio();
-            $replicationLag = $this->getDbReplicationLag();
+            $replicationLag = $this->replication->getDbReplicationLag();
             $dbSize = $this->remember('size_mb', fn () => $this->storage->getDbSizeMb());
-            $deadTuples = $this->getDbDeadTuples();
+            $deadTuples = $this->replication->getDbDeadTuples();
             $abortedConnections = $this->activity->getDbAbortedConnections();
             $slowQueries = $this->activity->getDbSlowQueryCount();
             $waitingQueries = $this->activity->getDbWaitingQueries();
             $largestTables = $this->remember('largest_tables', fn () => $this->storage->getDbLargestTables());
-            $autovacuumStaleness = $this->getDbAutovacuumStaleness();
+            $autovacuumStaleness = $this->replication->getDbAutovacuumStaleness();
             $rowLockWaits = $this->locks->getDbRowLockWaits();
             $undoHistoryLength = $this->locks->getDbUndoHistoryLength();
             $pageLifeExpectancy = $this->bufferIndex->getDbPageLifeExpectancy();
@@ -74,7 +78,7 @@ class DatabaseMetrics
             $tmpDiskRatio = $this->activity->getDbTmpTableDiskRatio();
             $fullTableScans = $this->activity->getDbFullTableScanRate();
             $tableFragmentation = $this->remember('table_fragmentation_mb', fn () => $this->storage->getDbTableFragmentationMb());
-            $bgwriterPressure = $this->getDbBgwriterBackendWrites();
+            $bgwriterPressure = $this->replication->getDbBgwriterBackendWrites();
             $mssqlBufferCacheHit = $this->bufferIndex->getDbMssqlBufferCacheHitRatio();
             $mssqlBatchRequests = $this->getDbMssqlBatchRequestsPerSec();
             $mssqlTempdbMb = $this->getDbMssqlTempdbUsageMb();
@@ -82,8 +86,8 @@ class DatabaseMetrics
             $threadCacheHitRatio = $this->activity->getDbThreadCacheHitRatio();
             $tablesWithoutPk = $this->remember('tables_without_pk', fn () => $this->storage->getDbTablesWithoutPrimaryKey());
             $idleInTxn = $this->activity->getDbIdleInTransactionConnections();
-            $replicationSlotLag = $this->getDbReplicationSlotWalRetentionMb();
-            $forcedCheckpointRatio = $this->getDbForcedCheckpointRatio();
+            $replicationSlotLag = $this->replication->getDbReplicationSlotWalRetentionMb();
+            $forcedCheckpointRatio = $this->replication->getDbForcedCheckpointRatio();
             $fragmentedIndexes = $this->remember('mssql_fragmented_indexes', fn () => $this->bufferIndex->getDbMssqlFragmentedIndexes()) ?? [];
             $mssqlCompilations = $this->getDbMssqlSqlCompilationsPerSec();
 
@@ -174,101 +178,6 @@ class DatabaseMetrics
         return $value;
     }
 
-    private function getDbReplicationLag(): ?float
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                // SHOW REPLICA STATUS: MySQL 8.0.22+ / MariaDB 10.5.1+.
-                // SHOW SLAVE STATUS: older servers (removed in MySQL 8.4).
-                $rows = [];
-                foreach (['SHOW REPLICA STATUS', 'SHOW SLAVE STATUS'] as $statement) {
-                    try {
-                        $rows = $this->connections->monitorDb()->select($statement);
-                        break;
-                    } catch (\Throwable $e) {
-                        // Not supported by this server version; try the next statement
-                    }
-                }
-                if (empty($rows)) return null;
-                $lag = $rows[0]->Seconds_Behind_Source ?? $rows[0]->Seconds_Behind_Master ?? null;
-                return $lag !== null ? (float) $lag : null;
-            }
-
-            if ($driver === 'pgsql') {
-                $row = $this->connections->monitorDb()->selectOne("SELECT EXTRACT(EPOCH FROM (now() - pg_last_xact_replay_timestamp())) AS lag");
-                if (!$row || $row->lag === null) return null;
-                return round((float) $row->lag, 2);
-            }
-
-            return null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get replication lag', $e);
-            return null;
-        }
-    }
-
-    private function getDbDeadTuples(): ?int
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if ($driver !== 'pgsql') return null;
-
-            $row = $this->connections->monitorDb()->selectOne('SELECT SUM(n_dead_tup) AS cnt FROM pg_stat_user_tables');
-            return $row ? (int) $row->cnt : null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get dead tuple count', $e);
-            return null;
-        }
-    }
-
-    private function getDbAutovacuumStaleness(): ?int
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if ($driver !== 'pgsql') return null;
-
-            $row = $this->connections->monitorDb()->selectOne(
-                "SELECT EXTRACT(EPOCH FROM (NOW() - MIN(GREATEST(last_autovacuum, last_autoanalyze))))::int AS staleness
-                 FROM pg_stat_user_tables
-                 WHERE last_autovacuum IS NOT NULL OR last_autoanalyze IS NOT NULL"
-            );
-
-            return $row && $row->staleness !== null ? (int) $row->staleness : null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get autovacuum staleness', $e);
-            return null;
-        }
-    }
-
-    private function pgServerVersionNum(): int
-    {
-        $row = $this->connections->monitorDb()->selectOne("SELECT current_setting('server_version_num')::int AS version_num");
-        return $row ? (int) $row->version_num : 0;
-    }
-
-    private function getDbBgwriterBackendWrites(): ?int
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if ($driver !== 'pgsql') return null;
-
-            // PostgreSQL 17 removed buffers_backend from pg_stat_bgwriter;
-            // backend writes are now reported per backend type in pg_stat_io.
-            $row = $this->pgServerVersionNum() >= 170000
-                ? $this->connections->monitorDb()->selectOne("SELECT COALESCE(SUM(writes), 0) AS buffers_backend FROM pg_stat_io WHERE backend_type = 'client backend'")
-                : $this->connections->monitorDb()->selectOne('SELECT buffers_backend FROM pg_stat_bgwriter');
-            return $row ? (int) $row->buffers_backend : null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get bgwriter backend writes', $e);
-            return null;
-        }
-    }
-
     private function getDbMssqlBatchRequestsPerSec(): ?int
     {
         try {
@@ -305,48 +214,6 @@ class DatabaseMetrics
             return $row && $row->used_mb !== null ? (float) $row->used_mb : null;
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get tempdb usage', $e);
-            return null;
-        }
-    }
-
-    private function getDbReplicationSlotWalRetentionMb(): ?float
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if ($driver !== 'pgsql') return null;
-
-            $row = $this->connections->monitorDb()->selectOne(
-                "SELECT ROUND(SUM(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) / 1024.0 / 1024.0, 2) AS retained_mb
-                 FROM pg_replication_slots"
-            );
-            return $row && $row->retained_mb !== null ? (float) $row->retained_mb : null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get replication slot WAL retention', $e);
-            return null;
-        }
-    }
-
-    private function getDbForcedCheckpointRatio(): ?float
-    {
-        try {
-            $driver = $this->connections->monitorDriver();
-
-            if ($driver !== 'pgsql') return null;
-
-            // PostgreSQL 17 moved checkpoint counters to pg_stat_checkpointer
-            $row = $this->pgServerVersionNum() >= 170000
-                ? $this->connections->monitorDb()->selectOne('SELECT num_timed AS checkpoints_timed, num_requested AS checkpoints_req FROM pg_stat_checkpointer')
-                : $this->connections->monitorDb()->selectOne('SELECT checkpoints_timed, checkpoints_req FROM pg_stat_bgwriter');
-            if (!$row) return null;
-
-            $timed = (int) $row->checkpoints_timed;
-            $req   = (int) $row->checkpoints_req;
-            $total = $timed + $req;
-
-            return $total > 0 ? round(($req / $total) * 100, 2) : null;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get forced checkpoint ratio', $e);
             return null;
         }
     }
