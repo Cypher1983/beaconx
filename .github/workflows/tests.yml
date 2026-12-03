@@ -97,6 +97,15 @@ jobs:
             database: beaconx
             extension: pdo_pgsql
             health: --health-cmd="pg_isready -h 127.0.0.1 -U postgres" --health-interval=5s --health-timeout=5s --health-retries=30
+          # The image creates no database; the tests use master
+          - name: SQL Server 2022
+            driver: sqlsrv
+            image: mcr.microsoft.com/mssql/server:2022-latest
+            port: 1433
+            username: sa
+            database: master
+            extension: pdo_sqlsrv
+            health: --health-cmd="/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P $MSSQL_SA_PASSWORD -Q 'SELECT 1'" --health-interval=10s --health-timeout=5s --health-retries=30
 
     name: ${{ matrix.name }}
 
@@ -110,6 +119,8 @@ jobs:
           MARIADB_DATABASE: beaconx
           POSTGRES_PASSWORD: 'Beaconx!Passw0rd'
           POSTGRES_DB: beaconx
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: 'Beaconx!Passw0rd'
         ports:
           - ${{ matrix.port }}:${{ matrix.port }}
         options: ${{ matrix.health }}
