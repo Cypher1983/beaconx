@@ -490,6 +490,12 @@ You can test the signal manually using the following Artisan command:
 php artisan beacon:transmit
 ```
 
+To see exactly what would be sent without contacting the hub, use `--dry-run`. It prints the payload as JSON and does not need the hub URL or token:
+
+```bash
+php artisan beacon:transmit --dry-run
+```
+
 ### Automatic Scheduling
 
 To keep WatchTowerX updated, configure the beacon transmission in your scheduler. Choose your approach:
@@ -748,6 +754,17 @@ BeaconX includes comprehensive error handling for all metrics. If a metric canno
 ## Contributing
 
 BeaconX provides comprehensive monitoring across 36 database metrics and covers system, cache, security, session, and runtime telemetry. If you wish to extend the metrics gathered or add new monitoring features, please submit a PR to the internal watchtowerx/beaconx repository. The package is designed to be extensible while maintaining performance and security standards.
+
+### Running the Tests
+
+The test suite uses [Pest](https://pestphp.com) with [Orchestra Testbench](https://packages.tools/testbench) and a SQLite database, so it needs no running application or database server:
+
+```bash
+composer install
+composer test
+```
+
+`tests/Feature/PayloadShapeTest.php` pins the payload the WatchTowerX hub consumes. New keys may be added, but if that test fails because an existing key was renamed, removed or changed type, the change will break the hub. MySQL, PostgreSQL and SQL Server metrics are not covered, since they need a real database server. GitHub Actions runs the suite on PHP 8.1–8.4 against Laravel 10–13.
 
 ## FAQ
 
