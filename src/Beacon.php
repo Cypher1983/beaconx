@@ -621,8 +621,7 @@ class Beacon
     private function getDbReplicationLag(): ?float
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
                 // SHOW REPLICA STATUS: MySQL 8.0.22+ / MariaDB 10.5.1+.
@@ -630,7 +629,7 @@ class Beacon
                 $rows = [];
                 foreach (['SHOW REPLICA STATUS', 'SHOW SLAVE STATUS'] as $statement) {
                     try {
-                        $rows = DB::select($statement);
+                        $rows = $this->monitorDb()->select($statement);
                         break;
                     } catch (\Throwable $e) {
                         // Not supported by this server version; try the next statement
@@ -642,7 +641,7 @@ class Beacon
             }
 
             if ($driver === 'pgsql') {
-                $row = DB::selectOne("SELECT EXTRACT(EPOCH FROM (now() - pg_last_xact_replay_timestamp())) AS lag");
+                $row = $this->monitorDb()->selectOne("SELECT EXTRACT(EPOCH FROM (now() - pg_last_xact_replay_timestamp())) AS lag");
                 if (!$row || $row->lag === null) return null;
                 return round((float) $row->lag, 2);
             }
@@ -695,12 +694,11 @@ class Beacon
     private function getDbDeadTuples(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if ($driver !== 'pgsql') return null;
 
-            $row = DB::selectOne('SELECT SUM(n_dead_tup) AS cnt FROM pg_stat_user_tables');
+            $row = $this->monitorDb()->selectOne('SELECT SUM(n_dead_tup) AS cnt FROM pg_stat_user_tables');
             return $row ? (int) $row->cnt : null;
         } catch (\Throwable $e) {
             Log::warning('BeaconX: Failed to get dead tuple count', ['error' => $e->getMessage()]);
@@ -840,12 +838,11 @@ class Beacon
     private function getDbAutovacuumStaleness(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if ($driver !== 'pgsql') return null;
 
-            $row = DB::selectOne(
+            $row = $this->monitorDb()->selectOne(
                 "SELECT EXTRACT(EPOCH FROM (NOW() - MIN(GREATEST(last_autovacuum, last_autoanalyze))))::int AS staleness
                  FROM pg_stat_user_tables
                  WHERE last_autovacuum IS NOT NULL OR last_autoanalyze IS NOT NULL"
@@ -1061,23 +1058,22 @@ class Beacon
 
     private function pgServerVersionNum(): int
     {
-        $row = DB::selectOne("SELECT current_setting('server_version_num')::int AS version_num");
+        $row = $this->monitorDb()->selectOne("SELECT current_setting('server_version_num')::int AS version_num");
         return $row ? (int) $row->version_num : 0;
     }
 
     private function getDbBgwriterBackendWrites(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if ($driver !== 'pgsql') return null;
 
             // PostgreSQL 17 removed buffers_backend from pg_stat_bgwriter;
             // backend writes are now reported per backend type in pg_stat_io.
             $row = $this->pgServerVersionNum() >= 170000
-                ? DB::selectOne("SELECT COALESCE(SUM(writes), 0) AS buffers_backend FROM pg_stat_io WHERE backend_type = 'client backend'")
-                : DB::selectOne('SELECT buffers_backend FROM pg_stat_bgwriter');
+                ? $this->monitorDb()->selectOne("SELECT COALESCE(SUM(writes), 0) AS buffers_backend FROM pg_stat_io WHERE backend_type = 'client backend'")
+                : $this->monitorDb()->selectOne('SELECT buffers_backend FROM pg_stat_bgwriter');
             return $row ? (int) $row->buffers_backend : null;
         } catch (\Throwable $e) {
             Log::warning('BeaconX: Failed to get bgwriter backend writes', ['error' => $e->getMessage()]);
@@ -1260,12 +1256,11 @@ class Beacon
     private function getDbReplicationSlotWalRetentionMb(): ?float
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if ($driver !== 'pgsql') return null;
 
-            $row = DB::selectOne(
+            $row = $this->monitorDb()->selectOne(
                 "SELECT ROUND(SUM(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) / 1024.0 / 1024.0, 2) AS retained_mb
                  FROM pg_replication_slots"
             );
@@ -1279,15 +1274,14 @@ class Beacon
     private function getDbForcedCheckpointRatio(): ?float
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if ($driver !== 'pgsql') return null;
 
             // PostgreSQL 17 moved checkpoint counters to pg_stat_checkpointer
             $row = $this->pgServerVersionNum() >= 170000
-                ? DB::selectOne('SELECT num_timed AS checkpoints_timed, num_requested AS checkpoints_req FROM pg_stat_checkpointer')
-                : DB::selectOne('SELECT checkpoints_timed, checkpoints_req FROM pg_stat_bgwriter');
+                ? $this->monitorDb()->selectOne('SELECT num_timed AS checkpoints_timed, num_requested AS checkpoints_req FROM pg_stat_checkpointer')
+                : $this->monitorDb()->selectOne('SELECT checkpoints_timed, checkpoints_req FROM pg_stat_bgwriter');
             if (!$row) return null;
 
             $timed = (int) $row->checkpoints_timed;
