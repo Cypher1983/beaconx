@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Cache;
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 use WatchTowerX\BeaconX\Database\MonitorConnections;
+use WatchTowerX\BeaconX\Metrics\CacheMetrics;
 use WatchTowerX\BeaconX\Metrics\SystemMetrics;
 use WatchTowerX\BeaconX\Metrics\WorkloadMetrics;
 
@@ -31,7 +32,7 @@ class Beacon
             'system' => (new SystemMetrics())->collect(),
             'workload' => (new WorkloadMetrics())->collect(),
             'database' => $this->getDatabaseHealth(),
-            'cache' => $this->getCacheStats(),
+            'cache' => (new CacheMetrics())->collect(),
             'performance' => [
                 'avg_response_time' => $this->getAvgResponseTime(),
             ],
@@ -1158,41 +1159,6 @@ class Beacon
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get SQL compilations/sec', $e);
             return null;
-        }
-    }
-
-    private function getCacheStats(): array
-    {
-        try {
-            $cache = app('cache');
-            $store = $cache->getStore();
-
-            $stats = [
-                'driver' => config('cache.default'),
-                'size' => 0,
-                'hits' => 0,
-                'misses' => 0,
-            ];
-
-            if ($store instanceof \Illuminate\Cache\RedisStore) {
-                try {
-                    $redis = $store->connection();
-                    $info = $redis->info();
-                    // phpredis returns a flat array; predis groups fields by section
-                    $stats['hits'] = (int) ($info['keyspace_hits'] ?? $info['Stats']['keyspace_hits'] ?? 0);
-                    $stats['misses'] = (int) ($info['keyspace_misses'] ?? $info['Stats']['keyspace_misses'] ?? 0);
-                    // DBSIZE counts keys in the database the cache connection has
-                    // selected (REDIS_CACHE_DB, usually 1), for phpredis and predis alike.
-                    $stats['size'] = (int) $redis->dbsize();
-                } catch (\Throwable $e) {
-                    // Redis stats not available
-                }
-            }
-
-            return $stats;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get cache stats', $e);
-            return ['driver' => 'unknown', 'size' => 0, 'hits' => 0, 'misses' => 0];
         }
     }
 
