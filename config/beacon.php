@@ -15,6 +15,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Hub SSL Certificate Verification
+    |--------------------------------------------------------------------------
+    |
+    | When true, the hub's TLS certificate is verified when transmitting.
+    | Defaults to false for backwards compatibility with hubs that use
+    | self-signed certificates. Enable this in production so the API
+    | token cannot be intercepted by a man-in-the-middle.
+    |
+    */
+
+    'verify_ssl' => env('WATCHTOWER_VERIFY_SSL', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Elevated Database Connection (Optional)
     |--------------------------------------------------------------------------
     |
