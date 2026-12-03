@@ -127,6 +127,7 @@ These settings have sensible defaults and rarely need changing:
 | `WATCHTOWER_LOG_THROTTLE` | `60` | Minutes before the same BeaconX warning is logged again, so a metric that fails every run (e.g. missing privileges) does not flood your log. `0` logs every time. Uses your application cache (no throttling with the `array` driver). |
 | `WATCHTOWER_HEAVY_METRICS_TTL` | `15` | Minutes to cache metrics that scan the whole schema: database size, largest tables, table fragmentation, tables without a primary key, unused indexes and SQL Server fragmented indexes. `0` disables caching. |
 | `WATCHTOWER_RETRIES` | `2` | Times `beacon:transmit` tries again when the hub cannot be reached or answers with a server error (5xx) or 429, waiting 1 second, then 2, and so on. Other responses, such as 401 or 422, are not retried. `0` sends once. Each attempt has a 10-second timeout, so a hub that never answers holds the command for about 33 seconds with the default. |
+| `WATCHTOWER_DISK_PATH` | the application directory | A path on the disk reported as `system.disk`. By default BeaconX measures the disk your application lives on, which in a container is its mounted volume rather than the container's own filesystem. Point it elsewhere to watch another disk, e.g. where uploads are stored. |
 
 ### Elevated Database Credentials (Optional but Recommended)
 
@@ -644,7 +645,7 @@ BeaconX automatically gathers and transmits comprehensive health metrics across 
 
 ### System Metrics
 
-- **Disk Usage:** Percentage of disk space used
+- **Disk Usage:** Percentage of space used on the disk holding the application (or `WATCHTOWER_DISK_PATH`)
 - **RAM Usage:** Percentage of memory utilization
 - **CPU Usage:** Percentage of CPU time spent busy, measured over half a second from `/proc/stat` on Linux (time waiting for disk I/O counts as idle, as in `top`); `wmic` on Windows; load average per core elsewhere. In a container this is the host's CPU
 - **Load Average:** The 1, 5 and 15 minute load averages (`load_avg`) — processes running or waiting, including those waiting for disk I/O on Linux. `null` on Windows
