@@ -956,6 +956,12 @@ class Beacon
         }
     }
 
+    private function pgServerVersionNum(): int
+    {
+        $row = DB::selectOne("SELECT current_setting('server_version_num')::int AS version_num");
+        return $row ? (int) $row->version_num : 0;
+    }
+
     private function getDbBgwriterBackendWrites(): ?int
     {
         try {
@@ -964,7 +970,11 @@ class Beacon
 
             if ($driver !== 'pgsql') return null;
 
-            $row = DB::selectOne('SELECT buffers_backend FROM pg_stat_bgwriter');
+            // PostgreSQL 17 removed buffers_backend from pg_stat_bgwriter;
+            // backend writes are now reported per backend type in pg_stat_io.
+            $row = $this->pgServerVersionNum() >= 170000
+                ? DB::selectOne("SELECT COALESCE(SUM(writes), 0) AS buffers_backend FROM pg_stat_io WHERE backend_type = 'client backend'")
+                : DB::selectOne('SELECT buffers_backend FROM pg_stat_bgwriter');
             return $row ? (int) $row->buffers_backend : null;
         } catch (\Throwable $e) {
             Log::warning('BeaconX: Failed to get bgwriter backend writes', ['error' => $e->getMessage()]);
