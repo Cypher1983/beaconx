@@ -81,6 +81,22 @@ jobs:
             database: beaconx
             extension: pdo_mysql
             health: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=30
+          - name: PostgreSQL 16
+            driver: pgsql
+            image: postgres:16
+            port: 5432
+            username: postgres
+            database: beaconx
+            extension: pdo_pgsql
+            health: --health-cmd="pg_isready -h 127.0.0.1 -U postgres" --health-interval=5s --health-timeout=5s --health-retries=30
+          - name: PostgreSQL 17
+            driver: pgsql
+            image: postgres:17
+            port: 5432
+            username: postgres
+            database: beaconx
+            extension: pdo_pgsql
+            health: --health-cmd="pg_isready -h 127.0.0.1 -U postgres" --health-interval=5s --health-timeout=5s --health-retries=30
 
     name: ${{ matrix.name }}
 
@@ -92,6 +108,8 @@ jobs:
           MYSQL_DATABASE: beaconx
           MARIADB_ROOT_PASSWORD: 'Beaconx!Passw0rd'
           MARIADB_DATABASE: beaconx
+          POSTGRES_PASSWORD: 'Beaconx!Passw0rd'
+          POSTGRES_DB: beaconx
         ports:
           - ${{ matrix.port }}:${{ matrix.port }}
         options: ${{ matrix.health }}
