@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Support\Facades\DB;
 use WatchTowerX\BeaconX\Tests\IntegrationTestCase;
 
 beforeEach(function () {
@@ -41,4 +42,14 @@ it('finds the seeded tables', function () {
 
     expect($db['tables_without_pk'])->toBeGreaterThanOrEqual(1)
         ->and(array_column($db['largest_tables'], 'table'))->toContain('beaconx_items');
+});
+
+it('counts idle connections, not only busy ones', function () {
+    // The test's own connection stays open and idle while BeaconX queries
+    // on its own copy, so at least two connections are open
+    DB::connection()->getPdo();
+
+    [$db] = collectDatabaseWithWarnings();
+
+    expect($db['connections_active'])->toBeGreaterThanOrEqual(2);
 });
