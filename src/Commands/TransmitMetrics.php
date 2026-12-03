@@ -11,14 +11,14 @@ class TransmitMetrics extends Command
     protected $signature = 'beacon:transmit';
     protected $description = 'Transmit health signal to WatchTowerX Hub';
 
-    public function handle(Beacon $beacon)
+    public function handle(Beacon $beacon): int
     {
         $url = config('beacon.hub_url');
         $token = config('beacon.token');
 
         if (!$url || !$token) {
             $this->error('BeaconX: Hub URL or Token not found in .env');
-            return;
+            return self::FAILURE;
         }
 
         try {
@@ -30,16 +30,19 @@ class TransmitMetrics extends Command
 
             if ($response->successful()) {
                 $this->info('📡 Signal received by WatchTowerX.');
-            } else {
-                $statusCode = $response->status();
-                $body = $response->body();
-                $this->error("❌ Signal lost. Status: {$statusCode}");
-                if (!empty($body)) {
-                    $this->error("Response: " . substr($body, 0, 500));
-                }
+                return self::SUCCESS;
             }
+
+            $statusCode = $response->status();
+            $body = $response->body();
+            $this->error("❌ Signal lost. Status: {$statusCode}");
+            if (!empty($body)) {
+                $this->error("Response: " . substr($body, 0, 500));
+            }
+            return self::FAILURE;
         } catch (\Exception $e) {
             $this->error('❌ Failed to transmit signal: ' . $e->getMessage());
+            return self::FAILURE;
         }
     }
 }
