@@ -26,13 +26,14 @@ it('emits the payload shape the hub expects', function () {
         ->and($payload['meta']['collection_ms'])->toBeInt()->toBeGreaterThanOrEqual(0);
 
     // system
-    expect(array_keys($payload['system']))->toBe(['disk', 'ram', 'cpu', 'network', 'disk_io', 'uptime'])
+    expect(array_keys($payload['system']))->toBe(['disk', 'ram', 'cpu', 'network', 'disk_io', 'uptime', 'load_avg'])
         ->and($payload['system']['disk'])->toBeNumeric()
         ->and($payload['system']['ram'])->toBeNumeric()
         ->and($payload['system']['cpu'])->toBeFloat()
         ->and(array_keys($payload['system']['network']))->toBe(['rx', 'tx'])
         ->and(array_keys($payload['system']['disk_io']))->toBe(['reads', 'writes'])
-        ->and($payload['system']['uptime'])->toBeInt();
+        ->and($payload['system']['uptime'])->toBeInt()
+        ->and(array_keys($payload['system']['load_avg']))->toBe(['1m', '5m', '15m']);
 
     // workload
     expect(array_keys($payload['workload']))->toBe(['queue_driver', 'failed_jobs', 'pending_jobs', 'processed_today'])

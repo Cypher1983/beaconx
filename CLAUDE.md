@@ -70,7 +70,8 @@ Metrics span 8 categories. Key implementation details:
 
 ### System Metrics
 Cross-platform collection with graceful fallbacks:
-- **Disk/RAM/CPU**: Windows uses `wmic` commands; Linux uses `free`, `sys_getloadavg()`
+- **Disk/RAM/CPU**: Windows uses `wmic` commands; Linux uses `free` for RAM, and two `/proc/stat` snapshots 500 ms apart for CPU (parsed by `Metrics\System\ProcStat`, which tests call directly), falling back to load average per core where `/proc/stat` is missing
+- **Load average**: `load_avg` (`1m`, `5m`, `15m`) from `sys_getloadavg()`; null values on Windows
 - **Network/Disk I/O**: Linux only (uses `/proc/net/dev` and `iostat`); returns 0 on Windows
 - **Uptime**: Linux uses `/proc/uptime`; Windows uses `wmic os get LastBootUpTime`
 

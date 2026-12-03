@@ -372,7 +372,7 @@ BeaconX is fully compatible with Docker containers and works seamlessly in conta
 Some system-level metrics require additional utilities that may not be present in minimal Docker images:
 
 - **RAM Usage**: Requires `free` command
-- **CPU Usage**: Requires `nproc` command
+- **CPU Usage**: Reads `/proc/stat` (always present on Linux, including containers); the load-average fallback for other systems needs `nproc`
 - **Network I/O**: Requires `/proc/net/dev` access
 - **Disk I/O**: Requires `iostat` command
 - **System Uptime**: Requires `/proc/uptime` access
@@ -413,7 +413,7 @@ RUN apk add --no-cache procps sysstat
 | **Sessions**             | ✅ Full       | Laravel session handling        |
 | **Disk Usage**           | ✅ Full       | PHP `disk_free_space()`         |
 | **RAM Usage**            | ⚠️ Limited    | Requires `free` command         |
-| **CPU Usage**            | ⚠️ Limited    | Requires `nproc` command        |
+| **CPU Usage**            | ✅ Full       | `/proc/stat`                    |
 | **Network I/O**          | ⚠️ Limited    | Requires `/proc/net/dev` access |
 | **Disk I/O**             | ⚠️ Limited    | Requires `iostat` command       |
 | **System Uptime**        | ⚠️ Limited    | Requires `/proc/uptime` access  |
@@ -645,7 +645,8 @@ BeaconX automatically gathers and transmits comprehensive health metrics across 
 
 - **Disk Usage:** Percentage of disk space used
 - **RAM Usage:** Percentage of memory utilization
-- **CPU Usage:** System load average as percentage
+- **CPU Usage:** Percentage of CPU time spent busy, measured over half a second from `/proc/stat` on Linux (time waiting for disk I/O counts as idle, as in `top`); `wmic` on Windows; load average per core elsewhere. In a container this is the host's CPU
+- **Load Average:** The 1, 5 and 15 minute load averages (`load_avg`) — processes running or waiting, including those waiting for disk I/O on Linux. `null` on Windows
 - **Network I/O:** Bytes received and transmitted
 - **Disk I/O:** Read/write operations per second
 - **System Uptime:** Seconds since system boot
