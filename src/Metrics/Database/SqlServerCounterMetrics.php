@@ -41,7 +41,9 @@ class SqlServerCounterMetrics extends MetricGroup
                  WHERE counter_name = 'SQL Compilations/sec'
                  AND object_name LIKE '%SQL Statistics%'"
             );
-            return $row ? (int) $row->cntr_value : null;
+
+            // A running total, like Batch Requests/sec
+            return $this->counters->perSecond('mssql_sql_compilations', $row ? (int) $row->cntr_value : null);
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get SQL compilations/sec', $e);
             return null;
