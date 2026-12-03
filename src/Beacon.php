@@ -408,7 +408,7 @@ class Beacon
             $oldestTxnAge = $this->getDbOldestOpenTransactionAge();
             $tmpDiskRatio = $this->getDbTmpTableDiskRatio();
             $fullTableScans = $this->getDbFullTableScanRate();
-            $tableFragmentation = $this->getDbTableFragmentationMb();
+            $tableFragmentation = $this->remember('table_fragmentation_mb', fn () => $this->getDbTableFragmentationMb());
             $bgwriterPressure = $this->getDbBgwriterBackendWrites();
             $mssqlBufferCacheHit = $this->getDbMssqlBufferCacheHitRatio();
             $mssqlBatchRequests = $this->getDbMssqlBatchRequestsPerSec();
