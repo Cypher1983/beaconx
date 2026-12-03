@@ -280,13 +280,14 @@ From `src/Commands/TransmitMetrics.php`:
 - Header: `X-Beacon-Token: {config(''beacon.token'')}`
 - Header: `User-Agent: BeaconX/{Beacon::version() ?? 'unknown'}`
 - Body: JSON from `$beacon->emit()`
-
-### Payload Compatibility
-The hub consumes this payload, so changes must be additive: add new keys, never rename, remove or change the type of an existing one (e.g. `identity` stays a string). New report-level fields go in `meta`. A metric's error fallback must return the same keys as its success path.
 - SSL verification skipped via `->withoutVerifying()` unless `beacon.verify_ssl` is true
 - 10-second timeout
 - Logs error if status code not 2xx
 - Returns `Command::FAILURE` on missing config, non-2xx response or any `\Throwable`; `Command::SUCCESS` otherwise
+- `--dry-run` prints the payload as JSON and sends nothing (no hub URL or token needed)
+
+### Payload Compatibility
+The hub consumes this payload, so changes must be additive: add new keys, never rename, remove or change the type of an existing one (e.g. `identity` stays a string). New report-level fields go in `meta`. A metric's error fallback must return the same keys as its success path.
 
 ## README Documentation Highlights
 
