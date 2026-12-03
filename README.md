@@ -769,7 +769,26 @@ composer install
 composer test
 ```
 
-`tests/Feature/PayloadShapeTest.php` pins the payload the WatchTowerX hub consumes. New keys may be added, but if that test fails because an existing key was renamed, removed or changed type, the change will break the hub. MySQL, PostgreSQL and SQL Server metrics are not covered, since they need a real database server. GitHub Actions runs the suite on PHP 8.1–8.4 against Laravel 10–13.
+`tests/Feature/PayloadShapeTest.php` pins the payload the WatchTowerX hub consumes. New keys may be added, but if that test fails because an existing key was renamed, removed or changed type, the change will break the hub. GitHub Actions runs the suite on PHP 8.1–8.4 against Laravel 10–13.
+
+The MySQL, MariaDB, PostgreSQL and SQL Server metrics are covered by a separate `Integration` suite, which runs against a real database server and is skipped unless `DB_INTEGRATION_DRIVER` is set. It creates two small `beaconx_*` tables in the database you point it at, so use a disposable one:
+
+```bash
+DB_INTEGRATION_DRIVER=pgsql \
+DB_INTEGRATION_USERNAME=postgres \
+DB_INTEGRATION_PASSWORD=secret \
+composer test:integration
+```
+
+| Variable | Default |
+|---|---|
+| `DB_INTEGRATION_DRIVER` | none: `mysql`, `mariadb`, `pgsql` or `sqlsrv` |
+| `DB_INTEGRATION_HOST` | `127.0.0.1` |
+| `DB_INTEGRATION_PORT` | the driver's standard port |
+| `DB_INTEGRATION_DATABASE` | `beaconx` |
+| `DB_INTEGRATION_USERNAME` / `DB_INTEGRATION_PASSWORD` | empty |
+
+GitHub Actions runs it against MySQL 8.4, MariaDB 11, PostgreSQL 16 and 17, and SQL Server 2022.
 
 ## FAQ
 
