@@ -462,12 +462,11 @@ class Beacon
         $default = ['active' => null, 'max' => null, 'used_pct' => null];
 
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $status = DB::select("SHOW STATUS WHERE Variable_name IN ('Threads_connected','Max_used_connections')");
-                $vars = DB::select("SHOW VARIABLES WHERE Variable_name = 'max_connections'");
+                $status = $this->monitorDb()->select("SHOW STATUS WHERE Variable_name IN ('Threads_connected','Max_used_connections')");
+                $vars = $this->monitorDb()->select("SHOW VARIABLES WHERE Variable_name = 'max_connections'");
 
                 $active = null;
                 foreach ($status as $row) {
@@ -482,8 +481,8 @@ class Beacon
             }
 
             if ($driver === 'pgsql') {
-                $active = DB::selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE state = 'active'");
-                $max = DB::selectOne("SELECT setting FROM pg_settings WHERE name = 'max_connections'");
+                $active = $this->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE state = 'active'");
+                $max = $this->monitorDb()->selectOne("SELECT setting FROM pg_settings WHERE name = 'max_connections'");
 
                 $activeCount = $active ? (int) $active->cnt : null;
                 $maxCount = $max ? (int) $max->setting : null;
@@ -494,7 +493,7 @@ class Beacon
 
             if ($driver === 'sqlsrv') {
                 try {
-                    $row = DB::selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_sessions WHERE is_user_process = 1');
+                    $row = $this->monitorDb()->selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_sessions WHERE is_user_process = 1');
                     $activeCount = $row ? (int) $row->cnt : null;
                     return ['active' => $activeCount, 'max' => null, 'used_pct' => null];
                 } catch (\Throwable $e) {
@@ -516,13 +515,12 @@ class Beacon
     private function getDbLongRunningQueries(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
                 // Exclude server threads (event scheduler, replication, binlog dump)
                 // which run indefinitely and would always count as long-running.
-                $row = DB::selectOne(
+                $row = $this->monitorDb()->selectOne(
                     "SELECT COUNT(*) AS cnt FROM information_schema.PROCESSLIST
                      WHERE TIME > 10
                        AND COMMAND NOT IN ('Sleep', 'Daemon', 'Binlog Dump', 'Binlog Dump GTID')
@@ -532,13 +530,13 @@ class Beacon
             }
 
             if ($driver === 'pgsql') {
-                $row = DB::selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE state = 'active' AND query_start < NOW() - INTERVAL '10 seconds'");
+                $row = $this->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE state = 'active' AND query_start < NOW() - INTERVAL '10 seconds'");
                 return $row ? (int) $row->cnt : null;
             }
 
             if ($driver === 'sqlsrv') {
                 try {
-                    $row = DB::selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_requests WHERE total_elapsed_time > 10000');
+                    $row = $this->monitorDb()->selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_requests WHERE total_elapsed_time > 10000');
                     return $row ? (int) $row->cnt : null;
                 } catch (\Throwable $e) {
                     $msg = $e->getMessage();
@@ -707,11 +705,10 @@ class Beacon
     private function getDbAbortedConnections(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = DB::selectOne("SHOW GLOBAL STATUS LIKE 'Aborted_connects'");
+                $row = $this->monitorDb()->selectOne("SHOW GLOBAL STATUS LIKE 'Aborted_connects'");
                 return $row ? (int) $row->Value : null;
             }
 
@@ -725,16 +722,15 @@ class Beacon
     private function getDbSlowQueryCount(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = DB::selectOne("SHOW GLOBAL STATUS LIKE 'Slow_queries'");
+                $row = $this->monitorDb()->selectOne("SHOW GLOBAL STATUS LIKE 'Slow_queries'");
                 return $row ? (int) $row->Value : null;
             }
 
             if ($driver === 'pgsql') {
-                $row = DB::selectOne(
+                $row = $this->monitorDb()->selectOne(
                     "SELECT COUNT(*) AS cnt FROM pg_stat_statements WHERE mean_exec_time > 1000"
                 );
                 return $row ? (int) $row->cnt : null;
@@ -750,13 +746,12 @@ class Beacon
     private function getDbWaitingQueries(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
                 // Exclude server threads, e.g. the event scheduler's permanent
                 // "Waiting on empty queue" state and replication I/O waits.
-                $row = DB::selectOne(
+                $row = $this->monitorDb()->selectOne(
                     "SELECT COUNT(*) AS cnt FROM information_schema.PROCESSLIST
                      WHERE STATE != '' AND STATE != 'Sleep' AND STATE LIKE '%wait%'
                        AND COMMAND NOT IN ('Sleep', 'Daemon', 'Binlog Dump', 'Binlog Dump GTID')
@@ -766,13 +761,13 @@ class Beacon
             }
 
             if ($driver === 'pgsql') {
-                $row = DB::selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE wait_event IS NOT NULL AND state = 'active'");
+                $row = $this->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE wait_event IS NOT NULL AND state = 'active'");
                 return $row ? (int) $row->cnt : null;
             }
 
             if ($driver === 'sqlsrv') {
                 try {
-                    $row = DB::selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_requests WHERE blocking_session_id > 0');
+                    $row = $this->monitorDb()->selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_requests WHERE blocking_session_id > 0');
                     return $row ? (int) $row->cnt : null;
                 } catch (\Throwable $e) {
                     return null;
@@ -1186,12 +1181,11 @@ class Beacon
     private function getDbThreadCacheHitRatio(): ?float
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if (!in_array($driver, ['mysql', 'mariadb'], true)) return null;
 
-            $rows = DB::select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Connections','Threads_created')");
+            $rows = $this->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Connections','Threads_created')");
             $stats = [];
             foreach ($rows as $row) {
                 $stats[$row->Variable_name] = (int) $row->Value;
@@ -1255,12 +1249,11 @@ class Beacon
     private function getDbIdleInTransactionConnections(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if ($driver !== 'pgsql') return null;
 
-            $row = DB::selectOne(
+            $row = $this->monitorDb()->selectOne(
                 "SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE state = 'idle in transaction'"
             );
             return $row ? (int) $row->cnt : null;
