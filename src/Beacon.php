@@ -1275,8 +1275,13 @@ class Beacon
     private function getSSLCertificateExpiry(): ?int
     {
         try {
-            $url = parse_url(config('app.url'), PHP_URL_HOST);
+            $parts = parse_url((string) config('app.url'));
+            $url = $parts['host'] ?? null;
             if (!$url) return null;
+
+            // Plain HTTP sites have no certificate to check
+            if (strtolower($parts['scheme'] ?? 'https') === 'http') return null;
+            $port = $parts['port'] ?? 443;
 
             // Capture the certificate without verifying it, so an expired or
             // self-signed certificate is still read and reported.
@@ -1291,7 +1296,7 @@ class Beacon
                 ]
             ]);
 
-            $fp = @stream_socket_client("ssl://{$url}:443", $errno, $errstr, 10, STREAM_CLIENT_CONNECT, $context);
+            $fp = @stream_socket_client("ssl://{$url}:{$port}", $errno, $errstr, 10, STREAM_CLIENT_CONNECT, $context);
             if (!$fp) return null;
 
             $params = stream_context_get_params($fp);
