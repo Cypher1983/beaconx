@@ -34,7 +34,7 @@ it('reports unhealthy when the default database cannot be reached', function () 
 
     expect($health['status'])->toBe('unhealthy')
         ->and($health['error'])->toBeString()->not->toBeEmpty()
-        ->and($health['latency_ms'])->toBe(0);
+        ->and($health['latency_ms'])->toBe(0.0);
 });
 
 it('keeps every healthy key when the database is unhealthy', function () {

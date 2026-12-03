@@ -157,14 +157,14 @@ class DatabaseMetrics
                 'largest_tables' => $largestTables,
             ];
         } catch (\Throwable $e) {
-            return $this->unhealthy($e->getMessage(), 0);
+            return $this->unhealthy($e->getMessage(), 0.0);
         }
     }
 
     /**
      * The healthy response's keys plus 'error', with every metric empty.
      */
-    private function unhealthy(string $error, float|int $latencyMs): array
+    private function unhealthy(string $error, float $latencyMs): array
     {
         $metrics = array_fill_keys(self::METRIC_KEYS, null);
         foreach (self::LIST_KEYS as $key) {
