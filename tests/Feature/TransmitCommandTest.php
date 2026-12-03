@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use WatchTowerX\BeaconX\Beacon;
 
@@ -45,6 +46,17 @@ it('fails on a non-2xx response and shows the body', function () {
         ->expectsOutputToContain('Status: 401')
         ->expectsOutputToContain('invalid token')
         ->assertFailed();
+});
+
+it('prints the payload without sending it on --dry-run', function () {
+    Http::fake();
+    config(['beacon.hub_url' => null, 'beacon.token' => null]);
+
+    expect(Artisan::call('beacon:transmit', ['--dry-run' => true]))->toBe(0)
+        ->and(json_decode(Artisan::output(), true))
+        ->toBe(['identity' => 'BeaconX Tests', 'meta' => ['collected_at' => '2026-01-01T00:00:00Z']]);
+
+    Http::assertNothingSent();
 });
 
 it('fails when the request throws', function () {
