@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Cache;
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 use WatchTowerX\BeaconX\Database\MonitorConnections;
+use WatchTowerX\BeaconX\Metrics\SystemMetrics;
 
 class Beacon
 {
@@ -26,14 +27,7 @@ class Beacon
         $payload = [
             'identity' => config('app.name'),
             'meta' => $this->getMeta(),
-            'system' => [
-                'disk' => $this->getDiskPercentage(),
-                'ram' => $this->getRamPercentage(),
-                'cpu' => $this->getCpuPercentage(),
-                'network' => $this->getNetworkStats(),
-                'disk_io' => $this->getDiskIO(),
-                'uptime' => $this->getUptime(),
-            ],
+            'system' => (new SystemMetrics())->collect(),
             'workload' => $this->getWorkloadStats(),
             'database' => $this->getDatabaseHealth(),
             'cache' => $this->getCacheStats(),
@@ -149,148 +143,6 @@ class Beacon
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get workload stats', $e);
             return ['queue_driver' => config('queue.default'), 'failed_jobs' => 0, 'pending_jobs' => 0, 'processed_today' => 0];
-        }
-    }
-
-    private function getDiskPercentage()
-    {
-        try {
-            $root = PHP_OS_FAMILY === 'Windows' ? 'C:\\' : '/';
-            $free = disk_free_space($root);
-            $total = disk_total_space($root);
-            if (!$free || !$total) return 0;
-            return round((1 - ($free / $total)) * 100, 2);
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get disk usage', $e);
-            return 0;
-        }
-    }
-
-    private function getRamPercentage()
-    {
-        try {
-            if (PHP_OS_FAMILY === 'Windows') {
-                $mem = @shell_exec('wmic OS get TotalVisibleMemorySize,FreePhysicalMemory /value');
-                if (!$mem) return 0;
-                preg_match('/TotalVisibleMemorySize=(\d+)/', $mem, $totalMatch);
-                preg_match('/FreePhysicalMemory=(\d+)/', $mem, $freeMatch);
-                if (!$totalMatch || !$freeMatch) return 0;
-                $total = (int) $totalMatch[1];
-                $free = (int) $freeMatch[1];
-                $used = $total - $free;
-                return round(($used / $total) * 100, 2);
-            }
-            $mem = @shell_exec('free -m');
-            if (!$mem) return 0;
-            $lines = explode("\n", trim($mem));
-            if (count($lines) < 2) return 0;
-            $stats = preg_split('/\s+/', $lines[1]);
-            return count($stats) > 2 ? round(($stats[2] / $stats[1]) * 100, 2) : 0;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get RAM usage', $e);
-            return 0;
-        }
-    }
-
-    private function getCpuPercentage(): float
-    {
-        try {
-            if (PHP_OS_FAMILY === 'Windows') {
-                $cpu = @shell_exec('wmic cpu get loadpercentage /value');
-                $matches = [];
-                if ($cpu && preg_match('/LoadPercentage=(\d+)/', $cpu, $matches)) {
-                    return (float) $matches[1];
-                }
-                return 0;
-            }
-            $load = @sys_getloadavg();
-            if (!$load) return 0;
-            $cpuCount = (int) @shell_exec('nproc') ?: 1;
-            return round(min($load[0] / $cpuCount * 100, 100), 2);
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get CPU usage', $e);
-            return 0;
-        }
-    }
-
-    private function getNetworkStats(): array
-    {
-        if (PHP_OS_FAMILY === 'Windows') {
-            return ['rx' => 0, 'tx' => 0];
-        }
-        try {
-            $netstat = @shell_exec('cat /proc/net/dev 2>/dev/null | grep -E "(eth0|enp|wlan)" | head -1');
-            if (!$netstat) return ['rx' => 0, 'tx' => 0];
-
-            $parts = preg_split('/\s+/', trim($netstat));
-            if (count($parts) < 10) return ['rx' => 0, 'tx' => 0];
-
-            return [
-                'rx' => (int) $parts[1],
-                'tx' => (int) $parts[9],
-            ];
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get network stats', $e);
-            return ['rx' => 0, 'tx' => 0];
-        }
-    }
-
-    private function getDiskIO(): array
-    {
-        if (PHP_OS_FAMILY === 'Windows') {
-            return ['reads' => 0, 'writes' => 0];
-        }
-        try {
-            // Extended stats include r/s and w/s; column order differs between
-            // sysstat versions, so locate the columns by their header names.
-            // LC_ALL=C keeps the decimal separator a dot.
-            $iostat = @shell_exec('LC_ALL=C iostat -dx 1 1 2>/dev/null');
-            if (!$iostat) return ['reads' => 0, 'writes' => 0];
-
-            $header = null;
-            foreach (explode("\n", $iostat) as $line) {
-                $cols = preg_split('/\s+/', trim($line));
-                if (str_starts_with($cols[0], 'Device')) {
-                    $header = $cols;
-                    continue;
-                }
-                if ($header && preg_match('/^(sd|vd|xvd|nvme)/', $cols[0])) {
-                    $r = array_search('r/s', $header, true);
-                    $w = array_search('w/s', $header, true);
-                    if ($r === false || $w === false || !isset($cols[$r], $cols[$w])) break;
-
-                    return [
-                        'reads' => round((float) $cols[$r], 2),
-                        'writes' => round((float) $cols[$w], 2),
-                    ];
-                }
-            }
-
-            return ['reads' => 0, 'writes' => 0];
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get disk I/O', $e);
-            return ['reads' => 0, 'writes' => 0];
-        }
-    }
-
-    private function getUptime(): int
-    {
-        try {
-            if (PHP_OS_FAMILY === 'Windows') {
-                $output = @shell_exec('wmic os get LastBootUpTime /Value 2>nul');
-                if (!$output) return 0;
-                preg_match('/LastBootUpTime=(\d{14})/', $output, $match);
-                if (empty($match[1])) return 0;
-                $boot = \DateTime::createFromFormat('YmdHis', substr($match[1], 0, 14));
-                return $boot ? (int) (time() - $boot->getTimestamp()) : 0;
-            }
-            $uptime = @shell_exec('cat /proc/uptime 2>/dev/null');
-            if (!$uptime) return 0;
-            $parts = explode(' ', trim($uptime));
-            return isset($parts[0]) ? (int) $parts[0] : 0;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get uptime', $e);
-            return 0;
         }
     }
 
