@@ -42,6 +42,7 @@ class Beacon
                 'file_permissions' => $this->checkFilePermissions(),
                 // Debug mode in production exposes stack traces and environment details
                 'debug_mode' => (bool) config('app.debug'),
+                'maintenance_mode' => $this->isInMaintenanceMode(),
             ],
             'logs' => $this->getLogSizes(),
             'sessions' => [
@@ -1557,6 +1558,19 @@ class Beacon
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to check file permissions', $e);
             return [];
+        }
+    }
+
+    /**
+     * Whether the application is down via `php artisan down`; null if unknown.
+     */
+    private function isInMaintenanceMode(): ?bool
+    {
+        try {
+            return app()->isDownForMaintenance();
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to check maintenance mode', $e);
+            return null;
         }
     }
 
