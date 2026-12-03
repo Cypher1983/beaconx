@@ -404,7 +404,7 @@ class Beacon
             $rowLockWaits = $this->getDbRowLockWaits();
             $undoHistoryLength = $this->getDbUndoHistoryLength();
             $pageLifeExpectancy = $this->getDbPageLifeExpectancy();
-            $unusedIndexes = $this->getDbUnusedIndexCount();
+            $unusedIndexes = $this->remember('unused_indexes', fn () => $this->getDbUnusedIndexCount());
             $oldestTxnAge = $this->getDbOldestOpenTransactionAge();
             $tmpDiskRatio = $this->getDbTmpTableDiskRatio();
             $fullTableScans = $this->getDbFullTableScanRate();
