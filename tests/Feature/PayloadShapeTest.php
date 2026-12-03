@@ -1,0 +1,70 @@
+<?php
+
+use WatchTowerX\BeaconX\Beacon;
+
+// The WatchTowerX hub consumes this payload. These assertions pin its shape:
+// keys may be added, but existing keys must keep their name and type.
+
+it('emits the payload shape the hub expects', function () {
+    config(['app.env' => 'staging', 'app.debug' => true, 'queue.default' => 'database']);
+
+    $payload = (new Beacon())->emit();
+
+    expect(array_keys($payload))->toBe([
+        'identity', 'meta', 'system', 'workload', 'database', 'cache',
+        'performance', 'security', 'logs', 'sessions', 'runtime',
+    ]);
+
+    expect($payload['identity'])->toBe('BeaconX Tests');
+
+    // meta
+    expect(array_keys($payload['meta']))->toBe(['collected_at', 'beaconx_version', 'hostname', 'environment', 'collection_ms'])
+        ->and($payload['meta']['collected_at'])->toMatch('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/')
+        ->and($payload['meta']['beaconx_version'])->toBeIn([null, Beacon::version()])
+        ->and($payload['meta']['hostname'])->toBe(gethostname())
+        ->and($payload['meta']['environment'])->toBe('staging')
+        ->and($payload['meta']['collection_ms'])->toBeInt()->toBeGreaterThanOrEqual(0);
+
+    // system
+    expect(array_keys($payload['system']))->toBe(['disk', 'ram', 'cpu', 'network', 'disk_io', 'uptime'])
+        ->and($payload['system']['disk'])->toBeNumeric()
+        ->and($payload['system']['ram'])->toBeNumeric()
+        ->and($payload['system']['cpu'])->toBeFloat()
+        ->and(array_keys($payload['system']['network']))->toBe(['rx', 'tx'])
+        ->and(array_keys($payload['system']['disk_io']))->toBe(['reads', 'writes'])
+        ->and($payload['system']['uptime'])->toBeInt();
+
+    // workload
+    expect(array_keys($payload['workload']))->toBe(['queue_driver', 'failed_jobs', 'pending_jobs', 'processed_today'])
+        ->and($payload['workload']['queue_driver'])->toBe('database');
+
+    // database (healthy SQLite)
+    expect($payload['database']['status'])->toBe('healthy')
+        ->and($payload['database']['driver'])->toBe('sqlite')
+        ->and($payload['database'])->toHaveCount(39);
+
+    // cache
+    expect(array_keys($payload['cache']))->toBe(['driver', 'size', 'hits', 'misses']);
+
+    // performance
+    expect(array_keys($payload['performance']))->toBe(['avg_response_time'])
+        ->and($payload['performance']['avg_response_time'])->toBeNumeric();
+
+    // security
+    expect(array_keys($payload['security']))->toBe(['ssl_expiry', 'file_permissions', 'debug_mode', 'maintenance_mode'])
+        ->and($payload['security']['debug_mode'])->toBeTrue()
+        ->and($payload['security']['maintenance_mode'])->toBeFalse();
+
+    // logs, sessions
+    expect($payload['logs'])->toBeArray()
+        ->and(array_keys($payload['sessions']))->toBe(['active'])
+        ->and($payload['sessions']['active'])->toBeInt();
+
+    // runtime
+    expect(array_keys($payload['runtime']))->toBe(['php', 'laravel', 'os'])
+        ->and($payload['runtime']['php'])->toBe(PHP_VERSION)
+        ->and($payload['runtime']['laravel'])->toBe(app()->version())
+        ->and($payload['runtime']['os'])->toBe(PHP_OS_FAMILY);
+
+    expect(json_encode($payload))->not->toBeFalse();
+});
