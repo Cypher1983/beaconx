@@ -23,9 +23,11 @@ The package integrates with Laravel via `BeaconServiceProvider`:
 - Merges default beacon config from `config/beacon.php` with client application config
 
 ### Single Metrics Collector
-`src/Beacon.php` is the core class with one public method:
+`src/Beacon.php` is the core class with two public methods:
 - **`emit(): array`** - Collects all metrics and returns organized associative array
-- Metrics organized into 8 categories: identity, system, workload, database, cache, performance, security, logs, sessions, runtime
+- **`Beacon::version(): ?string`** (static) - Installed package version from `Composer\InstalledVersions`, or null
+- Top-level keys: identity, meta, system, workload, database, cache, performance, security, logs, sessions, runtime
+- `identity` is the plain `APP_NAME` string; report metadata (`collected_at` ISO 8601 UTC at collection start, `beaconx_version`, `hostname`, `environment`, `collection_ms`) lives in `meta`
 - 15+ private methods, each handling a specific metric or metric group
 - All methods wrapped in try-catch blocks that return safe defaults (0, null, empty arrays) on failure
 
@@ -60,6 +62,7 @@ Cross-platform collection with graceful fallbacks:
 ### Application Workload
 - Queries `failed_jobs`, `jobs` tables with `Schema::hasTable()` checks
 - Counts pending and processed jobs
+- Reports `queue_driver` (`config('queue.default')`), since the counts only mean something for the database driver
 
 ### Database Health
 - Connection test + latency timing (3-second hard timeout)
@@ -255,7 +258,11 @@ if (strtoupper(substr(PHP_OS, 0, 3)) === ''WIN'') {
 From `src/Commands/TransmitMetrics.php`:
 - POST request to `config(''beacon.hub_url'')`
 - Header: `X-Beacon-Token: {config(''beacon.token'')}`
+- Header: `User-Agent: BeaconX/{Beacon::version() ?? 'unknown'}`
 - Body: JSON from `$beacon->emit()`
+
+### Payload Compatibility
+The hub consumes this payload, so changes must be additive: add new keys, never rename, remove or change the type of an existing one (e.g. `identity` stays a string). New report-level fields go in `meta`. A metric's error fallback must return the same keys as its success path.
 - SSL verification skipped via `->withoutVerifying()` unless `beacon.verify_ssl` is true
 - 10-second timeout
 - Logs error if status code not 2xx
@@ -287,6 +294,9 @@ Only checks existence and read/write flags for:
 - `bootstrap/cache/`
 
 Does NOT transmit file contents.
+
+### Configuration Flags
+`security.debug_mode` (`APP_DEBUG`) and `security.maintenance_mode` (`app()->isDownForMaintenance()`) are sent as booleans only.
 
 ### Permission Isolation
 Supports separate monitoring user with minimal elevated privileges. Gracefully handles permission errors without breaking transmission.
