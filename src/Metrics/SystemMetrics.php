@@ -21,6 +21,7 @@ class SystemMetrics
             'network' => $this->getNetworkStats(),
             'disk_io' => $this->getDiskIO(),
             'uptime' => $this->getUptime(),
+            'load_avg' => $this->getLoadAverage(),
         ];
     }
 
@@ -94,6 +95,26 @@ class SystemMetrics
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get CPU usage', $e);
             return 0;
+        }
+    }
+
+    /**
+     * The 1, 5 and 15 minute load averages: processes running or waiting to
+     * run (on Linux, also those waiting for disk I/O). null where PHP cannot
+     * read them (Windows).
+     */
+    private function getLoadAverage(): array
+    {
+        $default = ['1m' => null, '5m' => null, '15m' => null];
+
+        try {
+            $load = function_exists('sys_getloadavg') ? @sys_getloadavg() : false;
+            if (!$load || count($load) < 3) return $default;
+
+            return ['1m' => round($load[0], 2), '5m' => round($load[1], 2), '15m' => round($load[2], 2)];
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to get load average', $e);
+            return $default;
         }
     }
 
