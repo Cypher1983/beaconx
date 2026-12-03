@@ -2,21 +2,22 @@
 
 namespace WatchTowerX\BeaconX;
 
-use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Cache;
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
+use WatchTowerX\BeaconX\Database\MonitorConnections;
 
 class Beacon
 {
     use LogsThrottledWarnings;
 
-    /** @var array<string, string> Timeout-protected connection names, keyed by source connection */
-    private array $timeoutConnections = [];
+    private MonitorConnections $connections;
 
-    /** @var array<string, \Throwable> Connection failures, keyed by source connection */
-    private array $failedConnections = [];
+    public function __construct()
+    {
+        $this->connections = new MonitorConnections();
+    }
 
     public function emit(): array
     {
@@ -76,7 +77,7 @@ class Beacon
             return $callback();
         }
 
-        $key = 'beaconx:metric:' . $metric . ':' . md5($this->monitorConnectionName() . '|' . $this->appDatabaseName());
+        $key = 'beaconx:metric:' . $metric . ':' . md5($this->connections->monitorConnectionName() . '|' . $this->connections->appDatabaseName());
 
         try {
             $cached = Cache::get($key);
@@ -293,115 +294,10 @@ class Beacon
         }
     }
 
-    /**
-     * Timeout-protected copy of the application's default connection.
-     */
-    private function appDb(): Connection
-    {
-        return $this->timeoutConnection(config('database.default'));
-    }
-
-    /**
-     * Timeout-protected copy of the elevated monitoring connection
-     * (beacon.system_db_connection), falling back to the default connection.
-     */
-    private function monitorDb(): Connection
-    {
-        return $this->timeoutConnection($this->monitorConnectionName());
-    }
-
-    private function monitorDriver(): ?string
-    {
-        return config('database.connections.' . $this->monitorConnectionName() . '.driver');
-    }
-
-    private function monitorConnectionName(): string
-    {
-        return config('beacon.system_db_connection') ?: config('database.default');
-    }
-
-    /**
-     * The application's database (schema) name. Schema-scoped metrics inspect
-     * this database even when queries run on the monitoring connection.
-     */
-    private function appDatabaseName(): ?string
-    {
-        return config('database.connections.' . config('database.default') . '.database');
-    }
-
-    /**
-     * Register (once per run) a copy of the $source connection with connect and
-     * statement timeouts, so a hung database cannot block the beacon. A failed
-     * connection is remembered so later metrics fail fast instead of each
-     * waiting for the connect timeout again.
-     */
-    private function timeoutConnection(string $source): Connection
-    {
-        if (isset($this->failedConnections[$source])) {
-            throw $this->failedConnections[$source];
-        }
-
-        if (!isset($this->timeoutConnections[$source])) {
-            try {
-                $name = "beaconx_{$source}";
-                $config = config("database.connections.{$source}");
-                if (!is_array($config)) {
-                    throw new \InvalidArgumentException("Database connection [{$source}] not configured.");
-                }
-
-                $timeout = max(1, (int) config('beacon.query_timeout', 5));
-                $driver = $config['driver'] ?? null;
-
-                if ($driver === 'sqlsrv') {
-                    $config['login_timeout'] = $timeout;
-                    $config['options'] = [\PDO::SQLSRV_ATTR_QUERY_TIMEOUT => $timeout] + ($config['options'] ?? []);
-                } else {
-                    $config['options'] = [\PDO::ATTR_TIMEOUT => $timeout] + ($config['options'] ?? []);
-                }
-
-                config(["database.connections.{$name}" => $config]);
-                DB::purge($name);
-
-                $db = DB::connection($name);
-                $db->getPdo(); // connect now, so connection failures surface here
-                $this->applyStatementTimeout($db, $driver, $timeout);
-
-                $this->timeoutConnections[$source] = $name;
-            } catch (\Throwable $e) {
-                $this->failedConnections[$source] = $e;
-                throw $e;
-            }
-        }
-
-        return DB::connection($this->timeoutConnections[$source]);
-    }
-
-    private function applyStatementTimeout(Connection $db, ?string $driver, int $timeout): void
-    {
-        $statements = match ($driver) {
-            // max_execution_time: MySQL 5.7.8+ (ms); max_statement_time: MariaDB 10.1+ (s)
-            'mysql', 'mariadb' => [
-                'SET SESSION max_execution_time = ' . ($timeout * 1000),
-                'SET SESSION max_statement_time = ' . $timeout,
-            ],
-            'pgsql' => ["SET statement_timeout = '{$timeout}s'"],
-            default => [], // sqlsrv uses SQLSRV_ATTR_QUERY_TIMEOUT
-        };
-
-        foreach ($statements as $sql) {
-            try {
-                $db->statement($sql);
-                return;
-            } catch (\Throwable $e) {
-                // Not supported by this server; try the next statement
-            }
-        }
-    }
-
     private function getDatabaseHealth(): array
     {
         try {
-            $db = $this->appDb();
+            $db = $this->connections->appDb();
             $start = microtime(true);
             $maxTimeout = 3;
 
@@ -503,8 +399,8 @@ class Beacon
     private function getDatabaseLockCount(): ?int
     {
         try {
-            $db = $this->monitorDb();
-            $driver = $this->monitorDriver();
+            $db = $this->connections->monitorDb();
+            $driver = $this->connections->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
                 try {
@@ -556,11 +452,11 @@ class Beacon
         $default = ['active' => null, 'max' => null, 'used_pct' => null];
 
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $status = $this->monitorDb()->select("SHOW STATUS WHERE Variable_name IN ('Threads_connected','Max_used_connections')");
-                $vars = $this->monitorDb()->select("SHOW VARIABLES WHERE Variable_name = 'max_connections'");
+                $status = $this->connections->monitorDb()->select("SHOW STATUS WHERE Variable_name IN ('Threads_connected','Max_used_connections')");
+                $vars = $this->connections->monitorDb()->select("SHOW VARIABLES WHERE Variable_name = 'max_connections'");
 
                 $active = null;
                 foreach ($status as $row) {
@@ -575,8 +471,8 @@ class Beacon
             }
 
             if ($driver === 'pgsql') {
-                $active = $this->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE state = 'active'");
-                $max = $this->monitorDb()->selectOne("SELECT setting FROM pg_settings WHERE name = 'max_connections'");
+                $active = $this->connections->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE state = 'active'");
+                $max = $this->connections->monitorDb()->selectOne("SELECT setting FROM pg_settings WHERE name = 'max_connections'");
 
                 $activeCount = $active ? (int) $active->cnt : null;
                 $maxCount = $max ? (int) $max->setting : null;
@@ -587,7 +483,7 @@ class Beacon
 
             if ($driver === 'sqlsrv') {
                 try {
-                    $row = $this->monitorDb()->selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_sessions WHERE is_user_process = 1');
+                    $row = $this->connections->monitorDb()->selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_sessions WHERE is_user_process = 1');
                     $activeCount = $row ? (int) $row->cnt : null;
                     return ['active' => $activeCount, 'max' => null, 'used_pct' => null];
                 } catch (\Throwable $e) {
@@ -609,12 +505,12 @@ class Beacon
     private function getDbLongRunningQueries(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
                 // Exclude server threads (event scheduler, replication, binlog dump)
                 // which run indefinitely and would always count as long-running.
-                $row = $this->monitorDb()->selectOne(
+                $row = $this->connections->monitorDb()->selectOne(
                     "SELECT COUNT(*) AS cnt FROM information_schema.PROCESSLIST
                      WHERE TIME > 10
                        AND COMMAND NOT IN ('Sleep', 'Daemon', 'Binlog Dump', 'Binlog Dump GTID')
@@ -624,13 +520,13 @@ class Beacon
             }
 
             if ($driver === 'pgsql') {
-                $row = $this->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE state = 'active' AND query_start < NOW() - INTERVAL '10 seconds'");
+                $row = $this->connections->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE state = 'active' AND query_start < NOW() - INTERVAL '10 seconds'");
                 return $row ? (int) $row->cnt : null;
             }
 
             if ($driver === 'sqlsrv') {
                 try {
-                    $row = $this->monitorDb()->selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_requests WHERE total_elapsed_time > 10000');
+                    $row = $this->connections->monitorDb()->selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_requests WHERE total_elapsed_time > 10000');
                     return $row ? (int) $row->cnt : null;
                 } catch (\Throwable $e) {
                     $msg = $e->getMessage();
@@ -651,15 +547,15 @@ class Beacon
     private function getDbDeadlockCount(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = $this->monitorDb()->selectOne("SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'");
+                $row = $this->connections->monitorDb()->selectOne("SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'");
                 return $row ? (int) $row->Value : null;
             }
 
             if ($driver === 'pgsql') {
-                $row = $this->monitorDb()->selectOne('SELECT SUM(deadlocks) AS cnt FROM pg_stat_database');
+                $row = $this->connections->monitorDb()->selectOne('SELECT SUM(deadlocks) AS cnt FROM pg_stat_database');
                 return $row ? (int) $row->cnt : null;
             }
 
@@ -673,10 +569,10 @@ class Beacon
     private function getDbBufferPoolHitRatio(): ?float
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $rows = $this->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_buffer_pool_read_requests','Innodb_buffer_pool_reads')");
+                $rows = $this->connections->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_buffer_pool_read_requests','Innodb_buffer_pool_reads')");
                 $stats = [];
                 foreach ($rows as $row) {
                     $stats[$row->Variable_name] = (float) $row->Value;
@@ -688,7 +584,7 @@ class Beacon
             }
 
             if ($driver === 'pgsql') {
-                $row = $this->monitorDb()->selectOne('SELECT SUM(heap_blks_hit) AS hits, SUM(heap_blks_read) AS reads FROM pg_statio_user_tables');
+                $row = $this->connections->monitorDb()->selectOne('SELECT SUM(heap_blks_hit) AS hits, SUM(heap_blks_read) AS reads FROM pg_statio_user_tables');
                 if (!$row) return null;
                 $hits = (float) $row->hits;
                 $reads = (float) $row->reads;
@@ -706,7 +602,7 @@ class Beacon
     private function getDbReplicationLag(): ?float
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
                 // SHOW REPLICA STATUS: MySQL 8.0.22+ / MariaDB 10.5.1+.
@@ -714,7 +610,7 @@ class Beacon
                 $rows = [];
                 foreach (['SHOW REPLICA STATUS', 'SHOW SLAVE STATUS'] as $statement) {
                     try {
-                        $rows = $this->monitorDb()->select($statement);
+                        $rows = $this->connections->monitorDb()->select($statement);
                         break;
                     } catch (\Throwable $e) {
                         // Not supported by this server version; try the next statement
@@ -726,7 +622,7 @@ class Beacon
             }
 
             if ($driver === 'pgsql') {
-                $row = $this->monitorDb()->selectOne("SELECT EXTRACT(EPOCH FROM (now() - pg_last_xact_replay_timestamp())) AS lag");
+                $row = $this->connections->monitorDb()->selectOne("SELECT EXTRACT(EPOCH FROM (now() - pg_last_xact_replay_timestamp())) AS lag");
                 if (!$row || $row->lag === null) return null;
                 return round((float) $row->lag, 2);
             }
@@ -741,11 +637,11 @@ class Beacon
     private function getDbSizeMb(): ?float
     {
         try {
-            $driver = $this->monitorDriver();
-            $dbName = $this->appDatabaseName();
+            $driver = $this->connections->monitorDriver();
+            $dbName = $this->connections->appDatabaseName();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = $this->monitorDb()->selectOne(
+                $row = $this->connections->monitorDb()->selectOne(
                     "SELECT ROUND(SUM(data_length + index_length) / 1024 / 1024, 2) AS size_mb
                      FROM information_schema.tables WHERE table_schema = ?",
                     [$dbName]
@@ -754,13 +650,13 @@ class Beacon
             }
 
             if ($driver === 'pgsql') {
-                $row = $this->monitorDb()->selectOne('SELECT ROUND(pg_database_size(current_database()) / 1024.0 / 1024.0, 2) AS size_mb');
+                $row = $this->connections->monitorDb()->selectOne('SELECT ROUND(pg_database_size(current_database()) / 1024.0 / 1024.0, 2) AS size_mb');
                 return $row ? (float) $row->size_mb : null;
             }
 
             if ($driver === 'sqlsrv') {
                 try {
-                    $row = $this->monitorDb()->selectOne(
+                    $row = $this->connections->monitorDb()->selectOne(
                         "SELECT ROUND(SUM(size) * 8.0 / 1024, 2) AS size_mb FROM sys.database_files WHERE type_desc = 'ROWS'"
                     );
                     return $row ? (float) $row->size_mb : null;
@@ -779,11 +675,11 @@ class Beacon
     private function getDbDeadTuples(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if ($driver !== 'pgsql') return null;
 
-            $row = $this->monitorDb()->selectOne('SELECT SUM(n_dead_tup) AS cnt FROM pg_stat_user_tables');
+            $row = $this->connections->monitorDb()->selectOne('SELECT SUM(n_dead_tup) AS cnt FROM pg_stat_user_tables');
             return $row ? (int) $row->cnt : null;
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get dead tuple count', $e);
@@ -794,10 +690,10 @@ class Beacon
     private function getDbAbortedConnections(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = $this->monitorDb()->selectOne("SHOW GLOBAL STATUS LIKE 'Aborted_connects'");
+                $row = $this->connections->monitorDb()->selectOne("SHOW GLOBAL STATUS LIKE 'Aborted_connects'");
                 return $row ? (int) $row->Value : null;
             }
 
@@ -811,15 +707,15 @@ class Beacon
     private function getDbSlowQueryCount(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = $this->monitorDb()->selectOne("SHOW GLOBAL STATUS LIKE 'Slow_queries'");
+                $row = $this->connections->monitorDb()->selectOne("SHOW GLOBAL STATUS LIKE 'Slow_queries'");
                 return $row ? (int) $row->Value : null;
             }
 
             if ($driver === 'pgsql') {
-                $row = $this->monitorDb()->selectOne(
+                $row = $this->connections->monitorDb()->selectOne(
                     "SELECT COUNT(*) AS cnt FROM pg_stat_statements WHERE mean_exec_time > 1000"
                 );
                 return $row ? (int) $row->cnt : null;
@@ -835,12 +731,12 @@ class Beacon
     private function getDbWaitingQueries(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
                 // Exclude server threads, e.g. the event scheduler's permanent
                 // "Waiting on empty queue" state and replication I/O waits.
-                $row = $this->monitorDb()->selectOne(
+                $row = $this->connections->monitorDb()->selectOne(
                     "SELECT COUNT(*) AS cnt FROM information_schema.PROCESSLIST
                      WHERE STATE != '' AND STATE != 'Sleep' AND STATE LIKE '%wait%'
                        AND COMMAND NOT IN ('Sleep', 'Daemon', 'Binlog Dump', 'Binlog Dump GTID')
@@ -850,13 +746,13 @@ class Beacon
             }
 
             if ($driver === 'pgsql') {
-                $row = $this->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE wait_event IS NOT NULL AND state = 'active'");
+                $row = $this->connections->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE wait_event IS NOT NULL AND state = 'active'");
                 return $row ? (int) $row->cnt : null;
             }
 
             if ($driver === 'sqlsrv') {
                 try {
-                    $row = $this->monitorDb()->selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_requests WHERE blocking_session_id > 0');
+                    $row = $this->connections->monitorDb()->selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_requests WHERE blocking_session_id > 0');
                     return $row ? (int) $row->cnt : null;
                 } catch (\Throwable $e) {
                     return null;
@@ -873,11 +769,11 @@ class Beacon
     private function getDbLargestTables(): array
     {
         try {
-            $driver = $this->monitorDriver();
-            $dbName = $this->appDatabaseName();
+            $driver = $this->connections->monitorDriver();
+            $dbName = $this->connections->appDatabaseName();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $rows = $this->monitorDb()->select(
+                $rows = $this->connections->monitorDb()->select(
                     "SELECT table_name AS table_name, ROUND((data_length + index_length) / 1024 / 1024, 2) AS size_mb
                      FROM information_schema.tables
                      WHERE table_schema = ?
@@ -888,7 +784,7 @@ class Beacon
             }
 
             if ($driver === 'pgsql') {
-                $rows = $this->monitorDb()->select(
+                $rows = $this->connections->monitorDb()->select(
                     "SELECT relname AS table_name, ROUND(pg_total_relation_size(relid) / 1024.0 / 1024.0, 2) AS size_mb
                      FROM pg_stat_user_tables
                      ORDER BY pg_total_relation_size(relid) DESC LIMIT 5"
@@ -898,7 +794,7 @@ class Beacon
 
             if ($driver === 'sqlsrv') {
                 try {
-                    $rows = $this->monitorDb()->select(
+                    $rows = $this->connections->monitorDb()->select(
                         "SELECT TOP 5 t.name AS table_name,
                             ROUND((SUM(a.total_pages) * 8) / 1024.0, 2) AS size_mb
                          FROM sys.tables t
@@ -923,11 +819,11 @@ class Beacon
     private function getDbAutovacuumStaleness(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if ($driver !== 'pgsql') return null;
 
-            $row = $this->monitorDb()->selectOne(
+            $row = $this->connections->monitorDb()->selectOne(
                 "SELECT EXTRACT(EPOCH FROM (NOW() - MIN(GREATEST(last_autovacuum, last_autoanalyze))))::int AS staleness
                  FROM pg_stat_user_tables
                  WHERE last_autovacuum IS NOT NULL OR last_autoanalyze IS NOT NULL"
@@ -944,11 +840,11 @@ class Beacon
     {
         $default = ['count' => null, 'avg_ms' => null];
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if (!in_array($driver, ['mysql', 'mariadb'], true)) return $default;
 
-            $rows = $this->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_row_lock_waits','Innodb_row_lock_time_avg')");
+            $rows = $this->connections->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_row_lock_waits','Innodb_row_lock_time_avg')");
             $stats = [];
             foreach ($rows as $row) {
                 $stats[$row->Variable_name] = $row->Value;
@@ -967,11 +863,11 @@ class Beacon
     private function getDbUndoHistoryLength(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if (!in_array($driver, ['mysql', 'mariadb'], true)) return null;
 
-            $rows = $this->monitorDb()->select('SHOW ENGINE INNODB STATUS');
+            $rows = $this->connections->monitorDb()->select('SHOW ENGINE INNODB STATUS');
             if (empty($rows)) return null;
 
             $status = $rows[0]->Status ?? '';
@@ -989,11 +885,11 @@ class Beacon
     private function getDbPageLifeExpectancy(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if ($driver !== 'sqlsrv') return null;
 
-            $row = $this->monitorDb()->selectOne(
+            $row = $this->connections->monitorDb()->selectOne(
                 "SELECT cntr_value FROM sys.dm_os_performance_counters
                  WHERE counter_name = 'Page life expectancy'
                  AND object_name LIKE '%Buffer Manager%'"
@@ -1009,10 +905,10 @@ class Beacon
     private function getDbUnusedIndexCount(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if ($driver === 'pgsql') {
-                $row = $this->monitorDb()->selectOne(
+                $row = $this->connections->monitorDb()->selectOne(
                     "SELECT COUNT(*) AS cnt FROM pg_stat_user_indexes
                      WHERE idx_scan = 0 AND indexrelname NOT LIKE '%pkey%'"
                 );
@@ -1020,8 +916,8 @@ class Beacon
             }
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $dbName = $this->appDatabaseName();
-                $row = $this->monitorDb()->selectOne(
+                $dbName = $this->connections->appDatabaseName();
+                $row = $this->connections->monitorDb()->selectOne(
                     "SELECT COUNT(*) AS cnt FROM sys.schema_unused_indexes
                      WHERE object_schema = ?",
                     [$dbName]
@@ -1039,17 +935,17 @@ class Beacon
     private function getDbOldestOpenTransactionAge(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = $this->monitorDb()->selectOne(
+                $row = $this->connections->monitorDb()->selectOne(
                     "SELECT TIMESTAMPDIFF(SECOND, MIN(trx_started), NOW()) AS age FROM information_schema.INNODB_TRX"
                 );
                 return $row && $row->age !== null ? (int) $row->age : null;
             }
 
             if ($driver === 'pgsql') {
-                $row = $this->monitorDb()->selectOne(
+                $row = $this->connections->monitorDb()->selectOne(
                     "SELECT EXTRACT(EPOCH FROM (NOW() - MIN(xact_start)))::int AS age
                      FROM pg_stat_activity
                      WHERE xact_start IS NOT NULL AND state != 'idle'"
@@ -1059,7 +955,7 @@ class Beacon
 
             if ($driver === 'sqlsrv') {
                 try {
-                    $row = $this->monitorDb()->selectOne(
+                    $row = $this->connections->monitorDb()->selectOne(
                         "SELECT MAX(DATEDIFF(SECOND, transaction_begin_time, GETDATE())) AS age
                          FROM sys.dm_tran_active_transactions"
                     );
@@ -1079,11 +975,11 @@ class Beacon
     private function getDbTmpTableDiskRatio(): ?float
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if (!in_array($driver, ['mysql', 'mariadb'], true)) return null;
 
-            $rows = $this->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Created_tmp_disk_tables','Created_tmp_tables')");
+            $rows = $this->connections->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Created_tmp_disk_tables','Created_tmp_tables')");
             $stats = [];
             foreach ($rows as $row) {
                 $stats[$row->Variable_name] = (int) $row->Value;
@@ -1102,11 +998,11 @@ class Beacon
     private function getDbFullTableScanRate(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if (!in_array($driver, ['mysql', 'mariadb'], true)) return null;
 
-            $rows = $this->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Select_scan','Select_full_join')");
+            $rows = $this->connections->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Select_scan','Select_full_join')");
             $total = 0;
             foreach ($rows as $row) {
                 $total += (int) $row->Value;
@@ -1122,12 +1018,12 @@ class Beacon
     private function getDbTableFragmentationMb(): ?float
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if (!in_array($driver, ['mysql', 'mariadb'], true)) return null;
 
-            $dbName = $this->appDatabaseName();
-            $row = $this->monitorDb()->selectOne(
+            $dbName = $this->connections->appDatabaseName();
+            $row = $this->connections->monitorDb()->selectOne(
                 "SELECT ROUND(SUM(DATA_FREE) / 1024 / 1024, 2) AS fragmented_mb
                  FROM information_schema.tables
                  WHERE table_schema = ? AND DATA_FREE > 0",
@@ -1143,22 +1039,22 @@ class Beacon
 
     private function pgServerVersionNum(): int
     {
-        $row = $this->monitorDb()->selectOne("SELECT current_setting('server_version_num')::int AS version_num");
+        $row = $this->connections->monitorDb()->selectOne("SELECT current_setting('server_version_num')::int AS version_num");
         return $row ? (int) $row->version_num : 0;
     }
 
     private function getDbBgwriterBackendWrites(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if ($driver !== 'pgsql') return null;
 
             // PostgreSQL 17 removed buffers_backend from pg_stat_bgwriter;
             // backend writes are now reported per backend type in pg_stat_io.
             $row = $this->pgServerVersionNum() >= 170000
-                ? $this->monitorDb()->selectOne("SELECT COALESCE(SUM(writes), 0) AS buffers_backend FROM pg_stat_io WHERE backend_type = 'client backend'")
-                : $this->monitorDb()->selectOne('SELECT buffers_backend FROM pg_stat_bgwriter');
+                ? $this->connections->monitorDb()->selectOne("SELECT COALESCE(SUM(writes), 0) AS buffers_backend FROM pg_stat_io WHERE backend_type = 'client backend'")
+                : $this->connections->monitorDb()->selectOne('SELECT buffers_backend FROM pg_stat_bgwriter');
             return $row ? (int) $row->buffers_backend : null;
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get bgwriter backend writes', $e);
@@ -1169,11 +1065,11 @@ class Beacon
     private function getDbMssqlBufferCacheHitRatio(): ?float
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if ($driver !== 'sqlsrv') return null;
 
-            $rows = $this->monitorDb()->select(
+            $rows = $this->connections->monitorDb()->select(
                 "SELECT counter_name, cntr_value FROM sys.dm_os_performance_counters
                  WHERE counter_name IN ('Buffer cache hit ratio','Buffer cache hit ratio base')
                  AND object_name LIKE '%Buffer Manager%'"
@@ -1198,11 +1094,11 @@ class Beacon
     private function getDbMssqlBatchRequestsPerSec(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if ($driver !== 'sqlsrv') return null;
 
-            $row = $this->monitorDb()->selectOne(
+            $row = $this->connections->monitorDb()->selectOne(
                 "SELECT cntr_value FROM sys.dm_os_performance_counters
                  WHERE counter_name = 'Batch Requests/sec'
                  AND object_name LIKE '%SQL Statistics%'"
@@ -1218,11 +1114,11 @@ class Beacon
     private function getDbMssqlTempdbUsageMb(): ?float
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if ($driver !== 'sqlsrv') return null;
 
-            $row = $this->monitorDb()->selectOne(
+            $row = $this->connections->monitorDb()->selectOne(
                 "SELECT ROUND(SUM(version_store_reserved_page_count
                     + internal_object_reserved_page_count + user_object_reserved_page_count) * 8.0 / 1024, 2) AS used_mb
                  FROM tempdb.sys.dm_db_file_space_usage"
@@ -1238,11 +1134,11 @@ class Beacon
     private function getDbBinlogDiskUsageMb(): ?float
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if (!in_array($driver, ['mysql', 'mariadb'], true)) return null;
 
-            $rows = $this->monitorDb()->select('SHOW BINARY LOGS');
+            $rows = $this->connections->monitorDb()->select('SHOW BINARY LOGS');
             if (empty($rows)) return null;
 
             $totalBytes = array_sum(array_map(fn($r) => (int) ($r->File_size ?? $r->{'File_size'} ?? 0), $rows));
@@ -1255,11 +1151,11 @@ class Beacon
     private function getDbThreadCacheHitRatio(): ?float
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if (!in_array($driver, ['mysql', 'mariadb'], true)) return null;
 
-            $rows = $this->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Connections','Threads_created')");
+            $rows = $this->connections->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Connections','Threads_created')");
             $stats = [];
             foreach ($rows as $row) {
                 $stats[$row->Variable_name] = (int) $row->Value;
@@ -1278,11 +1174,11 @@ class Beacon
     private function getDbTablesWithoutPrimaryKey(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
-            $dbName = $this->appDatabaseName();
+            $driver = $this->connections->monitorDriver();
+            $dbName = $this->connections->appDatabaseName();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = $this->monitorDb()->selectOne(
+                $row = $this->connections->monitorDb()->selectOne(
                     "SELECT COUNT(*) AS cnt
                      FROM information_schema.tables t
                      LEFT JOIN information_schema.table_constraints c
@@ -1298,7 +1194,7 @@ class Beacon
             }
 
             if ($driver === 'pgsql') {
-                $row = $this->monitorDb()->selectOne(
+                $row = $this->connections->monitorDb()->selectOne(
                     "SELECT COUNT(*) AS cnt
                      FROM information_schema.tables t
                      LEFT JOIN information_schema.table_constraints c
@@ -1322,11 +1218,11 @@ class Beacon
     private function getDbIdleInTransactionConnections(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if ($driver !== 'pgsql') return null;
 
-            $row = $this->monitorDb()->selectOne(
+            $row = $this->connections->monitorDb()->selectOne(
                 "SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE state = 'idle in transaction'"
             );
             return $row ? (int) $row->cnt : null;
@@ -1339,11 +1235,11 @@ class Beacon
     private function getDbReplicationSlotWalRetentionMb(): ?float
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if ($driver !== 'pgsql') return null;
 
-            $row = $this->monitorDb()->selectOne(
+            $row = $this->connections->monitorDb()->selectOne(
                 "SELECT ROUND(SUM(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) / 1024.0 / 1024.0, 2) AS retained_mb
                  FROM pg_replication_slots"
             );
@@ -1357,14 +1253,14 @@ class Beacon
     private function getDbForcedCheckpointRatio(): ?float
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if ($driver !== 'pgsql') return null;
 
             // PostgreSQL 17 moved checkpoint counters to pg_stat_checkpointer
             $row = $this->pgServerVersionNum() >= 170000
-                ? $this->monitorDb()->selectOne('SELECT num_timed AS checkpoints_timed, num_requested AS checkpoints_req FROM pg_stat_checkpointer')
-                : $this->monitorDb()->selectOne('SELECT checkpoints_timed, checkpoints_req FROM pg_stat_bgwriter');
+                ? $this->connections->monitorDb()->selectOne('SELECT num_timed AS checkpoints_timed, num_requested AS checkpoints_req FROM pg_stat_checkpointer')
+                : $this->connections->monitorDb()->selectOne('SELECT checkpoints_timed, checkpoints_req FROM pg_stat_bgwriter');
             if (!$row) return null;
 
             $timed = (int) $row->checkpoints_timed;
@@ -1385,11 +1281,11 @@ class Beacon
     private function getDbMssqlFragmentedIndexes(): ?array
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if ($driver !== 'sqlsrv') return null;
 
-            $rows = $this->monitorDb()->select(
+            $rows = $this->connections->monitorDb()->select(
                 "SELECT TOP 5
                      OBJECT_NAME(s.object_id) AS table_name,
                      i.name AS index_name,
@@ -1415,11 +1311,11 @@ class Beacon
     private function getDbMssqlSqlCompilationsPerSec(): ?int
     {
         try {
-            $driver = $this->monitorDriver();
+            $driver = $this->connections->monitorDriver();
 
             if ($driver !== 'sqlsrv') return null;
 
-            $row = $this->monitorDb()->selectOne(
+            $row = $this->connections->monitorDb()->selectOne(
                 "SELECT cntr_value FROM sys.dm_os_performance_counters
                  WHERE counter_name = 'SQL Compilations/sec'
                  AND object_name LIKE '%SQL Statistics%'"
