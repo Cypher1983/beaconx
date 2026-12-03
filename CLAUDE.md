@@ -64,6 +64,7 @@ Each metric method is wrapped in try/catch and returns a safe default (0, null, 
 - `log_throttle_minutes` - Minutes before the same warning is logged again (from `WATCHTOWER_LOG_THROTTLE`, default 60; 0 disables)
 - `heavy_metrics_ttl` - Minutes to cache schema-wide metrics (from `WATCHTOWER_HEAVY_METRICS_TTL`, default 15; 0 disables)
 - `retries` - Times `beacon:transmit` retries an unreachable hub, 5xx or 429 (from `WATCHTOWER_RETRIES`, default 2; 0 disables)
+- `disk_path` - Path on the disk reported as `system.disk` (from `WATCHTOWER_DISK_PATH`, default the application directory, `base_path()`)
 
 ## Metric Collection Strategy
 
@@ -72,6 +73,7 @@ Metrics span 8 categories. Key implementation details:
 ### System Metrics
 Cross-platform collection with graceful fallbacks:
 - **Disk/RAM/CPU**: Windows uses `wmic` commands; Linux uses `free` for RAM, and two `/proc/stat` snapshots 500 ms apart for CPU (parsed by `Metrics\System\ProcStat`, which tests call directly), falling back to load average per core where `/proc/stat` is missing
+- **Disk usage**: the disk holding `beacon.disk_path` (default `base_path()`, not `/`, so containers report their mounted volume), via `Metrics\System\DiskUsage`, which tests call directly
 - **Load average**: `load_avg` (`1m`, `5m`, `15m`) from `sys_getloadavg()`; null values on Windows
 - **Network/Disk I/O**: Linux only (uses `/proc/net/dev` and `iostat`); returns 0 on Windows
 - **Uptime**: Linux uses `/proc/uptime`; Windows uses `wmic os get LastBootUpTime`
