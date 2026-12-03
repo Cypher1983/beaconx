@@ -46,4 +46,17 @@ return [
     */
 
     'system_db_connection' => env('DB_MONITOR_CONNECTION', null),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Database Query Timeout
+    |--------------------------------------------------------------------------
+    |
+    | Maximum seconds BeaconX waits to connect to the database and for each
+    | monitoring query. BeaconX uses its own copy of the connection with
+    | these timeouts, so the application's connections are not affected.
+    |
+    */
+
+    'query_timeout' => (int) env('WATCHTOWER_DB_TIMEOUT', 5),
 ];
