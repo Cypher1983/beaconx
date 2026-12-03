@@ -22,11 +22,15 @@ class TransmitMetrics extends Command
         }
 
         try {
-            // Bypass SSL verification for HTTPS (common on Windows with self-signed certs)
-            $response = Http::withHeaders(['X-Beacon-Token' => $token])
-                ->withoutVerifying()
-                ->timeout(10)
-                ->post($url, $beacon->emit());
+            $request = Http::withHeaders(['X-Beacon-Token' => $token])
+                ->timeout(10);
+
+            // Skip certificate verification unless enabled (hubs with self-signed certs)
+            if (!config('beacon.verify_ssl')) {
+                $request = $request->withoutVerifying();
+            }
+
+            $response = $request->post($url, $beacon->emit());
 
             if ($response->successful()) {
                 $this->info('📡 Signal received by WatchTowerX.');
