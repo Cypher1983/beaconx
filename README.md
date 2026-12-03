@@ -112,9 +112,21 @@ WATCHTOWER_VERIFY_SSL=true
 
 `WATCHTOWER_VERIFY_SSL` defaults to `false` so hubs using self-signed certificates keep working. Set it to `true` in production when the hub has a valid certificate, so the API token cannot be intercepted.
 
+### Optional Tuning
+
+These settings have sensible defaults and rarely need changing:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `WATCHTOWER_DB_TIMEOUT` | `5` | Seconds BeaconX waits to connect to the database and for each monitoring query. BeaconX opens its own copy of the connection with these timeouts (one extra connection per run, two if `DB_MONITOR_CONNECTION` is set), so your application's connections are unaffected. |
+| `WATCHTOWER_LOG_THROTTLE` | `60` | Minutes before the same BeaconX warning is logged again, so a metric that fails every run (e.g. missing privileges) does not flood your log. `0` logs every time. Uses your application cache (no throttling with the `array` driver). |
+| `WATCHTOWER_HEAVY_METRICS_TTL` | `15` | Minutes to cache metrics that scan the whole schema: database size, largest tables, table fragmentation, tables without a primary key, unused indexes and SQL Server fragmented indexes. `0` disables caching. |
+
 ### Elevated Database Credentials (Optional but Recommended)
 
 BeaconX can monitor advanced database metrics like active locks and transaction counts. These metrics require elevated database privileges that may exceed your standard application database user's permissions.
+
+When `DB_MONITOR_CONNECTION` is set, **all database metrics** run on that connection. The health check (`status`, `latency_ms`) always uses your application's default connection, so a problem with the monitoring user cannot make your database look down. Schema-scoped metrics (size, largest tables, etc.) still inspect your application's database.
 
 #### Why Use Elevated Credentials?
 
@@ -753,7 +765,7 @@ A: Yes! Set `DB_MONITOR_CONNECTION` to your custom connection name in `.env` and
 
 **Q: What if my database user doesn't have elevated privileges?**
 
-A: BeaconX gracefully falls back to basic database health checks. Lock counts will return 0 or null, but the connection status and latency will still be monitored.
+A: BeaconX gracefully falls back to basic database health checks. Lock counts and other privileged metrics will return 0 or null, but the connection status and latency will still be monitored. Each failing metric logs a warning at most once per `WATCHTOWER_LOG_THROTTLE` minutes.
 
 ### Metrics & Monitoring
 
@@ -855,6 +867,10 @@ A: SSL verification is skipped unless `WATCHTOWER_VERIFY_SSL=true`. If verificat
 **Q: Will running beacon:transmit every minute impact my app?**
 
 A: No, the metrics collection and transmission take typically 100-500ms and run asynchronously. The command is non-blocking.
+
+**Q: Can a slow or unreachable database make beacon:transmit hang?**
+
+A: No. BeaconX connects through its own copy of the connection with a connect timeout and a per-query timeout (`WATCHTOWER_DB_TIMEOUT`, default 5s; on MySQL/MariaDB the query timeout applies to `SELECT` statements only). A query that exceeds it reports `null`. An unreachable database host can take up to twice the timeout to fail, because Laravel retries a timed-out connection once; after that, the remaining metrics on that connection fail immediately instead of each waiting again. Schema-wide metrics are cached for `WATCHTOWER_HEAVY_METRICS_TTL` minutes so they do not run every minute.
 
 **Q: Should I run beacon:transmit on one server or all servers in a cluster?**
 
