@@ -1,5 +1,10 @@
 # BeaconX
 
+[![Tests](https://github.com/Cypher1983/beaconx/actions/workflows/tests.yml/badge.svg)](https://github.com/Cypher1983/beaconx/actions/workflows/tests.yml)
+[![PHP](https://img.shields.io/badge/php-%5E8.1-777BB4?logo=php&logoColor=white)](composer.json)
+[![Laravel](https://img.shields.io/badge/laravel-10%20%7C%2011%20%7C%2012%20%7C%2013-FF2D20?logo=laravel&logoColor=white)](composer.json)
+[![License](https://img.shields.io/github/license/Cypher1983/beaconx)](LICENSE)
+
 **The Official Monitoring Signal for WatchTowerX.**
 
 BeaconX is a comprehensive Laravel package designed to be installed on client applications. It gathers extensive system, application, and infrastructure health metrics and transmits them back to your central **WatchTowerX** hub for monitoring and alerting.
