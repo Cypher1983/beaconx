@@ -500,17 +500,20 @@ class Beacon
             $driver = config("database.connections.{$defaultConnection}.driver");
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                try {
-                    $rows = DB::select('SHOW SLAVE STATUS');
-                    if (empty($rows)) {
-                        $rows = DB::select('SHOW REPLICA STATUS');
+                // SHOW REPLICA STATUS: MySQL 8.0.22+ / MariaDB 10.5.1+.
+                // SHOW SLAVE STATUS: older servers (removed in MySQL 8.4).
+                $rows = [];
+                foreach (['SHOW REPLICA STATUS', 'SHOW SLAVE STATUS'] as $statement) {
+                    try {
+                        $rows = DB::select($statement);
+                        break;
+                    } catch (\Throwable $e) {
+                        // Not supported by this server version; try the next statement
                     }
-                    if (empty($rows)) return null;
-                    $lag = $rows[0]->Seconds_Behind_Master ?? $rows[0]->Seconds_Behind_Source ?? null;
-                    return $lag !== null ? (float) $lag : null;
-                } catch (\Throwable $e) {
-                    return null;
                 }
+                if (empty($rows)) return null;
+                $lag = $rows[0]->Seconds_Behind_Source ?? $rows[0]->Seconds_Behind_Master ?? null;
+                return $lag !== null ? (float) $lag : null;
             }
 
             if ($driver === 'pgsql') {
