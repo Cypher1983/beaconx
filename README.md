@@ -888,6 +888,10 @@ A: No. BeaconX connects through its own copy of the connection with a connect ti
 
 A: Run it on **all servers** if monitoring per-server metrics, or on **one server only** if monitoring application metrics (recommend using `->onOneServer()` scheduler constraint).
 
+**Q: How does the hub tell apart servers or environments that share an APP_NAME?**
+
+A: Every report carries `meta.hostname` and `meta.environment` alongside `identity` (the `APP_NAME`). Use `identity` + `environment` to separate production from staging, and `hostname` to separate the servers of one load-balanced application. In Docker the hostname is the container ID, which changes when the container is recreated; set a stable hostname (for example `hostname:` in `docker-compose.yml`) if you need continuity across deploys.
+
 **Q: Can I customize which metrics are collected?**
 
 A: Currently, all metrics are collected. Future versions will support selective metric collection. For now, all data collected is transmitted.
