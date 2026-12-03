@@ -18,7 +18,9 @@ class Beacon
 
     public function emit(): array
     {
-        return [
+        $start = hrtime(true);
+
+        $payload = [
             'identity' => config('app.name'),
             'meta' => $this->getMeta(),
             'system' => [
@@ -48,6 +50,10 @@ class Beacon
                 'laravel' => app()->version(),
             ]
         ];
+
+        $payload['meta']['collection_ms'] = (int) round((hrtime(true) - $start) / 1e6);
+
+        return $payload;
     }
 
     /**
