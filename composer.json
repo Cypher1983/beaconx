@@ -34,7 +34,8 @@
         }
     },
     "scripts": {
-        "test": "pest"
+        "test": "pest",
+        "test:integration": "pest --testsuite=Integration"
     },
     "suggest": {
         "ext-openssl": "Required to report SSL certificate expiry"
