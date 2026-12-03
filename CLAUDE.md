@@ -43,6 +43,9 @@ The package integrates with Laravel via `BeaconServiceProvider`:
 - `token` - API token (from `WATCHTOWER_API_TOKEN` env var)
 - `verify_ssl` - Verify the hub's TLS certificate (from `WATCHTOWER_VERIFY_SSL` env var, default `false` for self-signed hubs)
 - `system_db_connection` - Optional alternate DB connection for elevated monitoring user (from `DB_MONITOR_CONNECTION` env var)
+- `query_timeout` - Connect and per-query timeout in seconds for BeaconX's own DB connections (from `WATCHTOWER_DB_TIMEOUT`, default 5)
+- `log_throttle_minutes` - Minutes before the same warning is logged again (from `WATCHTOWER_LOG_THROTTLE`, default 60; 0 disables)
+- `heavy_metrics_ttl` - Minutes to cache schema-wide metrics (from `WATCHTOWER_HEAVY_METRICS_TTL`, default 15; 0 disables)
 
 ## Metric Collection Strategy
 
@@ -87,24 +90,29 @@ private function getMetric()
     try {
         // Metric collection logic
         return $value;
-    } catch (\Exception $e) {
-        Log::warning('BeaconX: Failed to get metric', ['error' => $e->getMessage()]);
+    } catch (\Throwable $e) {
+        $this->warn('BeaconX: Failed to get metric', $e);
         return 0; // or null, or []
     }
 }
 ```
 
+`warn()` logs each distinct message at most once per `beacon.log_throttle_minutes` (via `Cache::add`), falling back to unthrottled logging if the cache fails. Never call `Log::warning` directly from a metric.
+
 ### Timeout Protection
-Database queries have explicit 3-second hard timeout:
+Database metrics never use the app's connections directly. `timeoutConnection($source)` registers (once per run) a `beaconx_<source>` copy of the connection with:
+- Connect timeout: `PDO::ATTR_TIMEOUT` (MySQL/PostgreSQL), `login_timeout` (SQL Server). Laravel's connector retries a timed-out connect once, so an unreachable host costs up to 2× `query_timeout`
+- Statement timeout: `max_execution_time` / MariaDB `max_statement_time`, PostgreSQL `statement_timeout`, SQL Server `PDO::SQLSRV_ATTR_QUERY_TIMEOUT`
+- A failed connection is memoised, so later metrics fail fast instead of each waiting for the timeout
+
+The health check additionally reports `unhealthy` if `SELECT 1` takes more than 3 seconds.
+
+### Heavy Metric Caching
+Schema-wide metrics are wrapped at the call site in `getDatabaseHealth()`:
 ```php
-$start = microtime(true);
-$maxTimeout = 3;
-DB::select('SELECT 1');
-$latency = microtime(true) - $start;
-if ($latency > $maxTimeout) {
-    return ['status' => 'unhealthy', 'error' => "Database query timeout (>{$maxTimeout}s)"];
-}
+$dbSize = $this->remember('size_mb', fn () => $this->getDbSizeMb());
 ```
+`remember()` caches for `beacon.heavy_metrics_ttl` minutes, keyed by metric + connection + database (tenant-safe). `null` and `[]` are never cached.
 
 ### No Model Classes
 Deliberately avoids Eloquent models:
@@ -194,18 +202,18 @@ Testing responsibility falls on client applications using BeaconX.
 
 ## Database Connection Strategy
 
-### Default Connection
-All queries use application's default connection:
+### Helpers
 ```php
-DB::select('SELECT 1'); // Uses config('database.default')
+$this->appDb();           // timeout copy of config('database.default'): health check only
+$this->monitorDb();       // timeout copy of beacon.system_db_connection ?: default: all DB metrics
+$this->monitorDriver();   // driver of the monitor connection: use for driver branching in metrics
+$this->appDatabaseName(); // the app's database name: use for schema filters (table_schema = ?)
 ```
 
+Application-table queries (`jobs`, `failed_jobs`, `sessions`, `request_logs`) stay on the `DB` facade's default connection, because a monitoring user may not have access to application tables.
+
 ### Elevated Monitoring Connection
-Optional separate connection for lock monitoring:
-```php
-$connection = config('beacon.system_db_connection');
-$db = $connection ? DB::connection($connection) : DB::connection();
-```
+When `beacon.system_db_connection` is set, every database metric runs on it (not just lock count).
 
 Client must:
 1. Create monitoring user with SELECT permissions on `performance_schema` or equivalent
@@ -286,7 +294,8 @@ Supports separate monitoring user with minimal elevated privileges. Gracefully h
 ## Performance Profile
 
 - **Typical execution**: 100-500ms per `beacon:transmit` command
-- **Database timeout**: 3-second hard limit (returns unhealthy if exceeded)
+- **Database timeout**: `beacon.query_timeout` (default 5s) connect and per-query limit; health check unhealthy if `SELECT 1` exceeds 3s
+- **Extra connections**: one per run (two if `system_db_connection` is set)
 - **HTTP timeout**: 10 seconds
 - **Runs non-blocking**: Intended for Laravel scheduler, not critical path
 - **No N+1 queries**: Uses direct table counts, no relationship loading
