@@ -34,7 +34,24 @@ it('reports unhealthy when the default database cannot be reached', function () 
 
     expect($health['status'])->toBe('unhealthy')
         ->and($health['error'])->toBeString()->not->toBeEmpty()
-        ->and($health['latency_ms'])->toBe(0);
+        ->and($health['latency_ms'])->toBe(0.0);
+});
+
+it('keeps every healthy key when the database is unhealthy', function () {
+    $healthy = metric('database');
+
+    config([
+        'database.connections.broken' => ['driver' => 'sqlite', 'database' => sys_get_temp_dir() . '/beaconx-missing-' . uniqid() . '.sqlite', 'prefix' => ''],
+        'database.default' => 'broken',
+    ]);
+    $unhealthy = metric('database');
+
+    // The same keys plus 'error'; the hub reads the same shape either way
+    expect(array_values(array_diff(array_keys($unhealthy), ['error'])))->toBe(array_keys($healthy))
+        ->and($unhealthy['driver'])->toBe('sqlite')
+        ->and($unhealthy['locks'])->toBeNull()
+        ->and($unhealthy['largest_tables'])->toBe([])
+        ->and($unhealthy['mssql_fragmented_indexes'])->toBe([]);
 });
 
 it('stays healthy when only the monitoring connection is broken', function () {

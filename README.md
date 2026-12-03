@@ -662,7 +662,7 @@ BeaconX automatically gathers and transmits comprehensive health metrics across 
 BeaconX collects 36 database metrics across MySQL/MariaDB, PostgreSQL, and SQL Server. Metrics marked with a driver badge are only populated for that driver; all others work cross-driver or degrade gracefully to `null`.
 
 #### Connectivity & Latency
-- **Connection Status:** `healthy` / `unhealthy` with error message
+- **Connection Status:** `healthy` / `unhealthy`. An unhealthy report adds an `error` message and keeps every other database key, with the metrics `null` (lists `[]`), so the payload has the same shape either way
 - **Query Latency (ms):** Round-trip time for a `SELECT 1` probe
 - **DB Size (MB):** Total database size in megabytes
 
