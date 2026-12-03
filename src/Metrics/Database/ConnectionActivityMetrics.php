@@ -31,7 +31,9 @@ class ConnectionActivityMetrics extends MetricGroup
             }
 
             if ($driver === 'pgsql') {
-                $active = $this->connections->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE state = 'active'");
+                // Every client connection counts against max_connections, idle
+                // ones included; background processes (autovacuum etc.) do not
+                $active = $this->connections->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE backend_type = 'client backend'");
                 $max = $this->connections->monitorDb()->selectOne("SELECT setting FROM pg_settings WHERE name = 'max_connections'");
 
                 $activeCount = $active ? (int) $active->cnt : null;
