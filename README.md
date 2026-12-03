@@ -641,6 +641,7 @@ BeaconX automatically gathers and transmits comprehensive health metrics across 
 
 ### Application Workload
 
+- **Queue Driver:** The application's default queue connection (`QUEUE_CONNECTION`). The job counts below only reflect the `database` driver; with Redis, SQS or another driver they stay at 0
 - **Failed Jobs:** Total number of failed background jobs
 - **Pending Jobs:** Number of queued jobs waiting to be processed
 - **Processed Today:** Jobs queued today that are still waiting in the `jobs` table (Laravel deletes jobs once processed, so completed jobs cannot be counted; database queue driver only)
@@ -721,6 +722,8 @@ BeaconX collects 36 database metrics across MySQL/MariaDB, PostgreSQL, and SQL S
 
 - **SSL Certificate Expiry:** Seconds until the `APP_URL` SSL certificate expires (negative once expired; `null` for `http://` URLs or when the host cannot be reached)
 - **File Permissions:** Read/write access for critical files (.env, storage, cache directories)
+- **Debug Mode:** `true` when `APP_DEBUG` is on. Alert on this in production: debug pages expose stack traces and environment details
+- **Maintenance Mode:** `true` while the application is down via `php artisan down` (`null` if it cannot be determined)
 
 ### Operational Metrics
 
@@ -732,6 +735,7 @@ BeaconX collects 36 database metrics across MySQL/MariaDB, PostgreSQL, and SQL S
 - **Identity:** The APP_NAME defined in your client application
 - **PHP Version:** Current PHP version
 - **Laravel Version:** Current Laravel framework version
+- **Operating System:** PHP's OS family (`Windows`, `Linux`, `Darwin`, `BSD`, `Solaris` or `Unknown`). Explains why network I/O, disk I/O and uptime are 0 on Windows
 
 ## Security
 
