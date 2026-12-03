@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Schema;
 use WatchTowerX\BeaconX\Beacon;
 use WatchTowerX\BeaconX\Metrics\CacheMetrics;
+use WatchTowerX\BeaconX\Metrics\LogMetrics;
 use WatchTowerX\BeaconX\Metrics\PerformanceMetrics;
 use WatchTowerX\BeaconX\Metrics\SecurityMetrics;
 use WatchTowerX\BeaconX\Metrics\WorkloadMetrics;
@@ -39,7 +40,7 @@ function metric(string $path): mixed
         'security.ssl_expiry' => fn () => (new SecurityMetrics())->collect()['ssl_expiry'],
         'security.file_permissions' => fn () => (new SecurityMetrics())->collect()['file_permissions'],
         'security.maintenance_mode' => fn () => (new SecurityMetrics())->collect()['maintenance_mode'],
-        'logs' => fn () => $beacon('getLogSizes'),
+        'logs' => fn () => (new LogMetrics())->collect(),
         'sessions.active' => fn () => $beacon('getActiveSessions'),
     ];
 

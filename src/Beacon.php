@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Cache;
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 use WatchTowerX\BeaconX\Database\MonitorConnections;
 use WatchTowerX\BeaconX\Metrics\CacheMetrics;
+use WatchTowerX\BeaconX\Metrics\LogMetrics;
 use WatchTowerX\BeaconX\Metrics\PerformanceMetrics;
 use WatchTowerX\BeaconX\Metrics\SecurityMetrics;
 use WatchTowerX\BeaconX\Metrics\SystemMetrics;
@@ -37,7 +38,7 @@ class Beacon
             'cache' => (new CacheMetrics())->collect(),
             'performance' => (new PerformanceMetrics())->collect(),
             'security' => (new SecurityMetrics())->collect(),
-            'logs' => $this->getLogSizes(),
+            'logs' => (new LogMetrics())->collect(),
             'sessions' => [
                 'active' => $this->getActiveSessions(),
             ],
@@ -1153,26 +1154,6 @@ class Beacon
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get SQL compilations/sec', $e);
             return null;
-        }
-    }
-
-    private function getLogSizes(): array
-    {
-        try {
-            $logPath = storage_path('logs');
-            if (!is_dir($logPath)) return [];
-
-            $logs = glob($logPath . '/*.log');
-            $sizes = [];
-
-            foreach ($logs as $log) {
-                $sizes[basename($log)] = filesize($log);
-            }
-
-            return $sizes;
-        } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to get log sizes', $e);
-            return [];
         }
     }
 
