@@ -661,6 +661,8 @@ BeaconX automatically gathers and transmits comprehensive health metrics across 
 
 BeaconX collects 36 database metrics across MySQL/MariaDB, PostgreSQL, and SQL Server. Metrics marked with a driver badge are only populated for that driver; all others work cross-driver or degrade gracefully to `null`.
 
+Deadlocks, MySQL slow queries and the SQL Server per-second counters are reported for the interval since the previous report: the server only keeps running totals, so BeaconX keeps the previous reading in the application's cache. They are `null` on the first report after installing (and after the cache is cleared), and always `null` with the `array` cache driver, which forgets everything between runs.
+
 #### Connectivity & Latency
 - **Connection Status:** `healthy` / `unhealthy`. An unhealthy report adds an `error` message and keeps every other database key, with the metrics `null` (lists `[]`), so the payload has the same shape either way
 - **Query Latency (ms):** Round-trip time for a `SELECT 1` probe
@@ -676,13 +678,13 @@ BeaconX collects 36 database metrics across MySQL/MariaDB, PostgreSQL, and SQL S
 #### Query Activity
 - **Long-Running Queries:** Count of queries running longer than 10 seconds
 - **Waiting / Blocked Queries:** Queries blocked waiting on a lock or resource
-- **Slow Queries:** Cumulative count from the server's slow query log `[MySQL]` / `pg_stat_statements` `[PostgreSQL]`
+- **Slow Queries:** Queries logged as slow since the previous report `[MySQL]` / statements in `pg_stat_statements` averaging over 1 second `[PostgreSQL]`
 - **Full Table Scans:** Cumulative full scans + full joins — proxy for missing indexes `[MySQL]`
 - **Temp Tables to Disk (%):** Percentage of temp tables that spilled to disk — signals `tmp_table_size` pressure `[MySQL]`
 
 #### Transactions & Locks
 - **Active Locks:** Number of current database locks
-- **Deadlocks:** Cumulative deadlock count
+- **Deadlocks:** Deadlocks since the previous report
 - **Row Lock Waits:** Cumulative times a query waited for a row lock `[MySQL]`
 - **Row Lock Avg Wait (ms):** Average row lock wait time `[MySQL]`
 - **Undo History Length:** InnoDB purge backlog — large values mean a long-running transaction is blocking cleanup `[MySQL]`
@@ -715,8 +717,8 @@ BeaconX collects 36 database metrics across MySQL/MariaDB, PostgreSQL, and SQL S
 - **Forced Checkpoint Ratio (%):** Percentage of checkpoints that were forced vs. scheduled — high values indicate WAL filling faster than the checkpoint interval
 
 #### SQL Server-Specific
-- **MSSQL Batch Requests/sec:** Cumulative batch request count — load baseline for alerting
-- **MSSQL SQL Compilations/sec:** SQL compilation rate — high values indicate plan cache pressure or unparameterized queries
+- **MSSQL Batch Requests/sec:** Average batch requests per second since the previous report — load baseline for alerting
+- **MSSQL SQL Compilations/sec:** Average SQL compilations per second since the previous report — high values indicate plan cache pressure or unparameterized queries
 - **MSSQL Tempdb Used (MB):** Tempdb space in use — exhaustion crashes the entire SQL Server instance
 
 ### Cache Performance

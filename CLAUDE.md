@@ -132,6 +132,14 @@ $dbSize = $this->remember('size_mb', fn () => $this->storage->getDbSizeMb());
 ```
 `remember()` (in `DatabaseMetrics`) caches for `beacon.heavy_metrics_ttl` minutes, keyed by metric + connection + database (tenant-safe). `null` and `[]` are never cached.
 
+### Counters Reported per Interval
+Server counters that only grow since start-up are reported for the interval since the previous report, because the hub reads them that way (e.g. its `deadlocks` tooltip says "since the last check"). Every `Metrics\Database\*` group has `$this->counters` (`Database\CounterSamples`), which keeps the previous reading in the cache (same tenant-safe keying):
+```php
+return $this->counters->sinceLast('deadlocks', $total);                   // growth since the previous report
+return $this->counters->perSecond('mssql_batch_requests', $cntrValue);    // average per second since then
+```
+Both return `null` on the first reading or without a working cache; `sinceLast()` reports the whole value after a server restart, `perSecond()` reports `null`. Used by `deadlocks`, MySQL `slow_queries`, `mssql_batch_requests_per_sec` and `mssql_sql_compilations_per_sec`. Integration tests read the database metrics once before asserting these are non-null.
+
 ### No Model Classes
 Deliberately avoids Eloquent models:
 - Direct DB facade calls: `DB::table()`, `DB::select()`, `DB::connection()`

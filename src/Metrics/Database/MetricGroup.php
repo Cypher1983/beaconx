@@ -3,6 +3,7 @@
 namespace WatchTowerX\BeaconX\Metrics\Database;
 
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
+use WatchTowerX\BeaconX\Database\CounterSamples;
 use WatchTowerX\BeaconX\Database\MonitorConnections;
 
 /**
@@ -13,7 +14,11 @@ abstract class MetricGroup
 {
     use LogsThrottledWarnings;
 
+    protected CounterSamples $counters;
+
     public function __construct(protected MonitorConnections $connections)
     {
+        // For counters that only grow, reported per interval between reports
+        $this->counters = new CounterSamples($connections);
     }
 }

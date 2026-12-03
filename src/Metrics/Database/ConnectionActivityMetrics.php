@@ -190,8 +190,9 @@ class ConnectionActivityMetrics extends MetricGroup
             $driver = $this->connections->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
+                // Counted since start-up; report those since the previous report
                 $row = $this->connections->monitorDb()->selectOne("SHOW GLOBAL STATUS LIKE 'Slow_queries'");
-                return $row ? (int) $row->Value : null;
+                return $this->counters->sinceLast('slow_queries', $row ? (int) $row->Value : null);
             }
 
             if ($driver === 'pgsql') {
