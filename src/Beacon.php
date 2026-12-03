@@ -557,16 +557,15 @@ class Beacon
     private function getDbDeadlockCount(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = DB::selectOne("SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'");
+                $row = $this->monitorDb()->selectOne("SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'");
                 return $row ? (int) $row->Value : null;
             }
 
             if ($driver === 'pgsql') {
-                $row = DB::selectOne('SELECT SUM(deadlocks) AS cnt FROM pg_stat_database');
+                $row = $this->monitorDb()->selectOne('SELECT SUM(deadlocks) AS cnt FROM pg_stat_database');
                 return $row ? (int) $row->cnt : null;
             }
 
@@ -857,12 +856,11 @@ class Beacon
     {
         $default = ['count' => null, 'avg_ms' => null];
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if (!in_array($driver, ['mysql', 'mariadb'], true)) return $default;
 
-            $rows = DB::select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_row_lock_waits','Innodb_row_lock_time_avg')");
+            $rows = $this->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_row_lock_waits','Innodb_row_lock_time_avg')");
             $stats = [];
             foreach ($rows as $row) {
                 $stats[$row->Variable_name] = $row->Value;
@@ -881,12 +879,11 @@ class Beacon
     private function getDbUndoHistoryLength(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if (!in_array($driver, ['mysql', 'mariadb'], true)) return null;
 
-            $rows = DB::select('SHOW ENGINE INNODB STATUS');
+            $rows = $this->monitorDb()->select('SHOW ENGINE INNODB STATUS');
             if (empty($rows)) return null;
 
             $status = $rows[0]->Status ?? '';
@@ -956,18 +953,17 @@ class Beacon
     private function getDbOldestOpenTransactionAge(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $row = DB::selectOne(
+                $row = $this->monitorDb()->selectOne(
                     "SELECT TIMESTAMPDIFF(SECOND, MIN(trx_started), NOW()) AS age FROM information_schema.INNODB_TRX"
                 );
                 return $row && $row->age !== null ? (int) $row->age : null;
             }
 
             if ($driver === 'pgsql') {
-                $row = DB::selectOne(
+                $row = $this->monitorDb()->selectOne(
                     "SELECT EXTRACT(EPOCH FROM (NOW() - MIN(xact_start)))::int AS age
                      FROM pg_stat_activity
                      WHERE xact_start IS NOT NULL AND state != 'idle'"
@@ -977,7 +973,7 @@ class Beacon
 
             if ($driver === 'sqlsrv') {
                 try {
-                    $row = DB::selectOne(
+                    $row = $this->monitorDb()->selectOne(
                         "SELECT MAX(DATEDIFF(SECOND, transaction_begin_time, GETDATE())) AS age
                          FROM sys.dm_tran_active_transactions"
                     );
