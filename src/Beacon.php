@@ -69,6 +69,43 @@ class Beacon
         Log::warning($message, ['error' => $e->getMessage()]);
     }
 
+    /**
+     * Cache an expensive metric between runs for beacon.heavy_metrics_ttl minutes.
+     * The key includes the connection and database, so tenants never share a
+     * result. null and [] (failed or unsupported) are not cached, so they are
+     * retried on the next run. Runs uncached if the cache is unavailable.
+     */
+    private function remember(string $metric, callable $callback): mixed
+    {
+        $minutes = (int) config('beacon.heavy_metrics_ttl', 15);
+        if ($minutes <= 0) {
+            return $callback();
+        }
+
+        $key = 'beaconx:metric:' . $metric . ':' . md5($this->monitorConnectionName() . '|' . $this->appDatabaseName());
+
+        try {
+            $cached = Cache::get($key);
+            if ($cached !== null) {
+                return $cached;
+            }
+        } catch (\Throwable $e) {
+            return $callback();
+        }
+
+        $value = $callback();
+
+        if ($value !== null && $value !== []) {
+            try {
+                Cache::put($key, $value, now()->addMinutes($minutes));
+            } catch (\Throwable $e) {
+                // Cache unavailable: the value is still returned, just not cached
+            }
+        }
+
+        return $value;
+    }
+
     private function getWorkloadStats(): array
     {
         try {
@@ -362,7 +399,7 @@ class Beacon
             $abortedConnections = $this->getDbAbortedConnections();
             $slowQueries = $this->getDbSlowQueryCount();
             $waitingQueries = $this->getDbWaitingQueries();
-            $largestTables = $this->getDbLargestTables();
+            $largestTables = $this->remember('largest_tables', fn () => $this->getDbLargestTables());
             $autovacuumStaleness = $this->getDbAutovacuumStaleness();
             $rowLockWaits = $this->getDbRowLockWaits();
             $undoHistoryLength = $this->getDbUndoHistoryLength();
