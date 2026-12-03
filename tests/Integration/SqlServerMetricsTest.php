@@ -1,0 +1,36 @@
+<?php
+
+use WatchTowerX\BeaconX\Tests\IntegrationTestCase;
+
+beforeEach(function () {
+    if (IntegrationTestCase::driver() !== 'sqlsrv') {
+        $this->markTestSkipped('SQL Server only');
+    }
+
+    seedIntegrationTables();
+});
+
+it('collects every SQL Server metric without a warning', function () {
+    [$db, $warnings] = collectDatabaseWithWarnings();
+
+    expect($db['status'])->toBe('healthy', $db['error'] ?? '')
+        ->and($db)->toHaveCount(39)
+        ->and($warnings)->toBe([]);
+});
+
+it('reports the metrics every SQL Server has', function (string $key) {
+    [$db] = collectDatabaseWithWarnings();
+
+    expect($db[$key])->not->toBeNull("{$key} is null");
+})->with([
+    'locks', 'connections_active', 'long_running_queries', 'waiting_queries',
+    'size_mb', 'page_life_expectancy', 'mssql_buffer_cache_hit_ratio',
+    'mssql_batch_requests_per_sec', 'mssql_sql_compilations_per_sec',
+    'mssql_tempdb_used_mb',
+]);
+
+it('reports fragmented indexes as a list', function () {
+    [$db] = collectDatabaseWithWarnings();
+
+    expect($db['mssql_fragmented_indexes'])->toBeArray();
+});
