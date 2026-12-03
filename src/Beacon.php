@@ -81,7 +81,7 @@ class Beacon
                 'processed_today' => Schema::hasTable('jobs') ? DB::table('jobs')->where('created_at', '>=', today()->getTimestamp())->count() : 0,
             ];
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get workload stats', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get workload stats', $e);
             return ['failed_jobs' => 0, 'pending_jobs' => 0, 'processed_today' => 0];
         }
     }
@@ -1392,7 +1392,7 @@ class Beacon
 
             return $stats;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get cache stats', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get cache stats', $e);
             return ['driver' => 'unknown', 'size' => 0, 'hits' => 0, 'misses' => 0];
         }
     }
@@ -1408,7 +1408,7 @@ class Beacon
                 ->where('created_at', '>=', now()->subHour())
                 ->avg('response_time') ?? 0, 2);
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get average response time', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get average response time', $e);
             return 0;
         }
     }
@@ -1449,7 +1449,7 @@ class Beacon
 
             return $certInfo['validTo_time_t'] - time();
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to check SSL certificate', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to check SSL certificate', $e);
             return null;
         }
     }
@@ -1477,7 +1477,7 @@ class Beacon
             }
             return $results;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to check file permissions', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to check file permissions', $e);
             return [];
         }
     }
@@ -1497,7 +1497,7 @@ class Beacon
 
             return $sizes;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get log sizes', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get log sizes', $e);
             return [];
         }
     }
@@ -1531,7 +1531,7 @@ class Beacon
 
             return 0;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get active sessions', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get active sessions', $e);
             return 0;
         }
     }
