@@ -6,6 +6,7 @@ use WatchTowerX\BeaconX\Metrics\CacheMetrics;
 use WatchTowerX\BeaconX\Metrics\LogMetrics;
 use WatchTowerX\BeaconX\Metrics\PerformanceMetrics;
 use WatchTowerX\BeaconX\Metrics\SecurityMetrics;
+use WatchTowerX\BeaconX\Metrics\SessionMetrics;
 use WatchTowerX\BeaconX\Metrics\WorkloadMetrics;
 use WatchTowerX\BeaconX\Tests\TestCase;
 
@@ -41,7 +42,7 @@ function metric(string $path): mixed
         'security.file_permissions' => fn () => (new SecurityMetrics())->collect()['file_permissions'],
         'security.maintenance_mode' => fn () => (new SecurityMetrics())->collect()['maintenance_mode'],
         'logs' => fn () => (new LogMetrics())->collect(),
-        'sessions.active' => fn () => $beacon('getActiveSessions'),
+        'sessions.active' => fn () => (new SessionMetrics())->collect()['active'],
     ];
 
     if (!isset($metrics[$path])) {
