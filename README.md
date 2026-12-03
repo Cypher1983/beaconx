@@ -1,5 +1,7 @@
 # BeaconX
 
+[![Tests](https://github.com/Cypher1983/beaconx/actions/workflows/tests.yml/badge.svg)](https://github.com/Cypher1983/beaconx/actions/workflows/tests.yml)
+
 **The Official Monitoring Signal for WatchTowerX.**
 
 BeaconX is a comprehensive Laravel package designed to be installed on client applications. It gathers extensive system, application, and infrastructure health metrics and transmits them back to your central **WatchTowerX** hub for monitoring and alerting.
