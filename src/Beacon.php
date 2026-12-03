@@ -1244,9 +1244,11 @@ class Beacon
                 try {
                     $redis = $store->connection();
                     $info = $redis->info();
-                    $stats['size'] = $info['db0']['keys'] ?? 0;
                     $stats['hits'] = $info['keyspace_hits'] ?? 0;
                     $stats['misses'] = $info['keyspace_misses'] ?? 0;
+                    // DBSIZE counts keys in the database the cache connection has
+                    // selected (REDIS_CACHE_DB, usually 1), for phpredis and predis alike.
+                    $stats['size'] = (int) $redis->dbsize();
                 } catch (\Throwable $e) {
                     // Redis stats not available
                 }
