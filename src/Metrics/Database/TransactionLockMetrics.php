@@ -64,8 +64,17 @@ class TransactionLockMetrics extends MetricGroup
             $driver = $this->connections->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
+                // MariaDB has an Innodb_deadlocks status variable; MySQL only
+                // counts deadlocks in INNODB_METRICS (enabled by default)
                 $row = $this->connections->monitorDb()->selectOne("SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'");
-                return $row ? (int) $row->Value : null;
+                if ($row) {
+                    return (int) $row->Value;
+                }
+
+                $row = $this->connections->monitorDb()->selectOne(
+                    "SELECT `COUNT` AS cnt FROM information_schema.INNODB_METRICS WHERE NAME = 'lock_deadlocks' AND STATUS = 'enabled'"
+                );
+                return $row ? (int) $row->cnt : null;
             }
 
             if ($driver === 'pgsql') {
