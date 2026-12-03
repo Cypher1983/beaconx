@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Schema;
 use WatchTowerX\BeaconX\Beacon;
 use WatchTowerX\BeaconX\Metrics\CacheMetrics;
 use WatchTowerX\BeaconX\Metrics\PerformanceMetrics;
+use WatchTowerX\BeaconX\Metrics\SecurityMetrics;
 use WatchTowerX\BeaconX\Metrics\WorkloadMetrics;
 use WatchTowerX\BeaconX\Tests\TestCase;
 
@@ -35,9 +36,9 @@ function metric(string $path): mixed
         'database' => fn () => $beacon('getDatabaseHealth'),
         'cache' => fn () => (new CacheMetrics())->collect(),
         'performance.avg_response_time' => fn () => (new PerformanceMetrics())->collect()['avg_response_time'],
-        'security.ssl_expiry' => fn () => $beacon('getSSLCertificateExpiry'),
-        'security.file_permissions' => fn () => $beacon('checkFilePermissions'),
-        'security.maintenance_mode' => fn () => $beacon('isInMaintenanceMode'),
+        'security.ssl_expiry' => fn () => (new SecurityMetrics())->collect()['ssl_expiry'],
+        'security.file_permissions' => fn () => (new SecurityMetrics())->collect()['file_permissions'],
+        'security.maintenance_mode' => fn () => (new SecurityMetrics())->collect()['maintenance_mode'],
         'logs' => fn () => $beacon('getLogSizes'),
         'sessions.active' => fn () => $beacon('getActiveSessions'),
     ];
