@@ -32,6 +32,9 @@
             "WatchTowerX\\BeaconX\\Tests\\": "tests/"
         }
     },
+    "scripts": {
+        "test": "pest"
+    },
     "suggest": {
         "ext-openssl": "Required to report SSL certificate expiry"
     },
