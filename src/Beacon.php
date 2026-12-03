@@ -1032,7 +1032,7 @@ class Beacon
             if ($driver !== 'sqlsrv') return null;
 
             $row = DB::selectOne(
-                "SELECT ROUND(SUM(unallocated_extent_page_count + version_store_reserved_page_count
+                "SELECT ROUND(SUM(version_store_reserved_page_count
                     + internal_object_reserved_page_count + user_object_reserved_page_count) * 8.0 / 1024, 2) AS used_mb
                  FROM tempdb.sys.dm_db_file_space_usage"
             );
