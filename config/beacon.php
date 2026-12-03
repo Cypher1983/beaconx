@@ -76,6 +76,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Disk Path
+    |--------------------------------------------------------------------------
+    |
+    | A path on the disk whose usage is reported as system.disk. Defaults to
+    | the application's own directory, so in a container BeaconX measures the
+    | volume the application lives on rather than the container's root.
+    | Set it to measure another disk, e.g. where uploads are stored.
+    |
+    */
+
+    'disk_path' => env('WATCHTOWER_DISK_PATH'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Warning Log Throttle
     |--------------------------------------------------------------------------
     |
