@@ -20,6 +20,7 @@ class Beacon
     {
         return [
             'identity' => config('app.name'),
+            'meta' => $this->getMeta(),
             'system' => [
                 'disk' => $this->getDiskPercentage(),
                 'ram' => $this->getRamPercentage(),
@@ -104,6 +105,16 @@ class Beacon
         }
 
         return $value;
+    }
+
+    /**
+     * Describes the report itself: when it was collected and by which beacon.
+     */
+    private function getMeta(): array
+    {
+        return [
+            'collected_at' => gmdate('Y-m-d\TH:i:s\Z'),
+        ];
     }
 
     private function getWorkloadStats(): array
