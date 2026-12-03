@@ -1291,7 +1291,7 @@ class Beacon
                 ]
             ]);
 
-            $fp = @stream_socket_client("ssl://{$url}:443", $errno, $errstr, 30, STREAM_CLIENT_CONNECT, $context);
+            $fp = @stream_socket_client("ssl://{$url}:443", $errno, $errstr, 10, STREAM_CLIENT_CONNECT, $context);
             if (!$fp) return null;
 
             $params = stream_context_get_params($fp);
