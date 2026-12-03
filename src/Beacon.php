@@ -588,11 +588,10 @@ class Beacon
     private function getDbBufferPoolHitRatio(): ?float
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $rows = DB::select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_buffer_pool_read_requests','Innodb_buffer_pool_reads')");
+                $rows = $this->monitorDb()->select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_buffer_pool_read_requests','Innodb_buffer_pool_reads')");
                 $stats = [];
                 foreach ($rows as $row) {
                     $stats[$row->Variable_name] = (float) $row->Value;
@@ -604,7 +603,7 @@ class Beacon
             }
 
             if ($driver === 'pgsql') {
-                $row = DB::selectOne('SELECT SUM(heap_blks_hit) AS hits, SUM(heap_blks_read) AS reads FROM pg_statio_user_tables');
+                $row = $this->monitorDb()->selectOne('SELECT SUM(heap_blks_hit) AS hits, SUM(heap_blks_read) AS reads FROM pg_statio_user_tables');
                 if (!$row) return null;
                 $hits = (float) $row->hits;
                 $reads = (float) $row->reads;
@@ -908,12 +907,11 @@ class Beacon
     private function getDbPageLifeExpectancy(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if ($driver !== 'sqlsrv') return null;
 
-            $row = DB::selectOne(
+            $row = $this->monitorDb()->selectOne(
                 "SELECT cntr_value FROM sys.dm_os_performance_counters
                  WHERE counter_name = 'Page life expectancy'
                  AND object_name LIKE '%Buffer Manager%'"
@@ -929,11 +927,10 @@ class Beacon
     private function getDbUnusedIndexCount(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if ($driver === 'pgsql') {
-                $row = DB::selectOne(
+                $row = $this->monitorDb()->selectOne(
                     "SELECT COUNT(*) AS cnt FROM pg_stat_user_indexes
                      WHERE idx_scan = 0 AND indexrelname NOT LIKE '%pkey%'"
                 );
@@ -941,8 +938,8 @@ class Beacon
             }
 
             if (in_array($driver, ['mysql', 'mariadb'], true)) {
-                $dbName = config("database.connections.{$defaultConnection}.database");
-                $row = DB::selectOne(
+                $dbName = $this->appDatabaseName();
+                $row = $this->monitorDb()->selectOne(
                     "SELECT COUNT(*) AS cnt FROM sys.schema_unused_indexes
                      WHERE object_schema = ?",
                     [$dbName]
@@ -1091,12 +1088,11 @@ class Beacon
     private function getDbMssqlBufferCacheHitRatio(): ?float
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if ($driver !== 'sqlsrv') return null;
 
-            $rows = DB::select(
+            $rows = $this->monitorDb()->select(
                 "SELECT counter_name, cntr_value FROM sys.dm_os_performance_counters
                  WHERE counter_name IN ('Buffer cache hit ratio','Buffer cache hit ratio base')
                  AND object_name LIKE '%Buffer Manager%'"
@@ -1308,12 +1304,11 @@ class Beacon
     private function getDbMssqlFragmentedIndexes(): array
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if ($driver !== 'sqlsrv') return [];
 
-            $rows = DB::select(
+            $rows = $this->monitorDb()->select(
                 "SELECT TOP 5
                      OBJECT_NAME(s.object_id) AS table_name,
                      i.name AS index_name,
