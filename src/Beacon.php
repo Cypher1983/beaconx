@@ -1113,12 +1113,11 @@ class Beacon
     private function getDbMssqlBatchRequestsPerSec(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if ($driver !== 'sqlsrv') return null;
 
-            $row = DB::selectOne(
+            $row = $this->monitorDb()->selectOne(
                 "SELECT cntr_value FROM sys.dm_os_performance_counters
                  WHERE counter_name = 'Batch Requests/sec'
                  AND object_name LIKE '%SQL Statistics%'"
@@ -1134,12 +1133,11 @@ class Beacon
     private function getDbMssqlTempdbUsageMb(): ?float
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if ($driver !== 'sqlsrv') return null;
 
-            $row = DB::selectOne(
+            $row = $this->monitorDb()->selectOne(
                 "SELECT ROUND(SUM(version_store_reserved_page_count
                     + internal_object_reserved_page_count + user_object_reserved_page_count) * 8.0 / 1024, 2) AS used_mb
                  FROM tempdb.sys.dm_db_file_space_usage"
@@ -1328,12 +1326,11 @@ class Beacon
     private function getDbMssqlSqlCompilationsPerSec(): ?int
     {
         try {
-            $defaultConnection = config('database.default');
-            $driver = config("database.connections.{$defaultConnection}.driver");
+            $driver = $this->monitorDriver();
 
             if ($driver !== 'sqlsrv') return null;
 
-            $row = DB::selectOne(
+            $row = $this->monitorDb()->selectOne(
                 "SELECT cntr_value FROM sys.dm_os_performance_counters
                  WHERE counter_name = 'SQL Compilations/sec'
                  AND object_name LIKE '%SQL Statistics%'"
