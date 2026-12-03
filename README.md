@@ -623,7 +623,7 @@ BeaconX automatically gathers and transmits comprehensive health metrics across 
 
 - **Failed Jobs:** Total number of failed background jobs
 - **Pending Jobs:** Number of queued jobs waiting to be processed
-- **Processed Today:** Jobs completed in the current day
+- **Processed Today:** Jobs queued today that are still waiting in the `jobs` table (Laravel deletes jobs once processed, so completed jobs cannot be counted; database queue driver only)
 
 ### Database Health
 
