@@ -480,7 +480,7 @@ class Beacon
                 !str_contains($errorMsg, 'permission was denied') &&
                 !str_contains($errorMsg, 'Login failed')
             ) {
-                Log::warning('BeaconX: Failed to get database lock count', ['error' => $errorMsg]);
+                $this->warn('BeaconX: Failed to get database lock count', $e);
             }
             return null;
         }
@@ -536,7 +536,7 @@ class Beacon
 
             return $default;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get connection stats', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get connection stats', $e);
             return $default;
         }
     }
@@ -578,7 +578,7 @@ class Beacon
 
             return null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get long-running query count', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get long-running query count', $e);
             return null;
         }
     }
@@ -600,7 +600,7 @@ class Beacon
 
             return null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get deadlock count', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get deadlock count', $e);
             return null;
         }
     }
@@ -633,7 +633,7 @@ class Beacon
 
             return null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get buffer pool hit ratio', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get buffer pool hit ratio', $e);
             return null;
         }
     }
@@ -668,7 +668,7 @@ class Beacon
 
             return null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get replication lag', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get replication lag', $e);
             return null;
         }
     }
@@ -706,7 +706,7 @@ class Beacon
 
             return null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get database size', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get database size', $e);
             return null;
         }
     }
@@ -721,7 +721,7 @@ class Beacon
             $row = $this->monitorDb()->selectOne('SELECT SUM(n_dead_tup) AS cnt FROM pg_stat_user_tables');
             return $row ? (int) $row->cnt : null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get dead tuple count', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get dead tuple count', $e);
             return null;
         }
     }
@@ -738,7 +738,7 @@ class Beacon
 
             return null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get aborted connections', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get aborted connections', $e);
             return null;
         }
     }
@@ -762,7 +762,7 @@ class Beacon
 
             return null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get slow query count', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get slow query count', $e);
             return null;
         }
     }
@@ -800,7 +800,7 @@ class Beacon
 
             return null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get waiting query count', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get waiting query count', $e);
             return null;
         }
     }
@@ -850,7 +850,7 @@ class Beacon
 
             return [];
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get largest tables', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get largest tables', $e);
             return [];
         }
     }
@@ -870,7 +870,7 @@ class Beacon
 
             return $row && $row->staleness !== null ? (int) $row->staleness : null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get autovacuum staleness', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get autovacuum staleness', $e);
             return null;
         }
     }
@@ -894,7 +894,7 @@ class Beacon
                 'avg_ms' => isset($stats['Innodb_row_lock_time_avg']) ? (float) $stats['Innodb_row_lock_time_avg'] : null,
             ];
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get row lock waits', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get row lock waits', $e);
             return $default;
         }
     }
@@ -916,7 +916,7 @@ class Beacon
 
             return null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get undo history length', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get undo history length', $e);
             return null;
         }
     }
@@ -936,7 +936,7 @@ class Beacon
 
             return $row ? (int) $row->cntr_value : null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get page life expectancy', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get page life expectancy', $e);
             return null;
         }
     }
@@ -966,7 +966,7 @@ class Beacon
 
             return null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get unused index count', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get unused index count', $e);
             return null;
         }
     }
@@ -1006,7 +1006,7 @@ class Beacon
 
             return null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get oldest open transaction age', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get oldest open transaction age', $e);
             return null;
         }
     }
@@ -1029,7 +1029,7 @@ class Beacon
 
             return $total > 0 ? round(($disk / $total) * 100, 2) : null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get tmp table disk ratio', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get tmp table disk ratio', $e);
             return null;
         }
     }
@@ -1049,7 +1049,7 @@ class Beacon
 
             return $total;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get full table scan rate', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get full table scan rate', $e);
             return null;
         }
     }
@@ -1071,7 +1071,7 @@ class Beacon
 
             return $row && $row->fragmented_mb !== null ? (float) $row->fragmented_mb : 0.0;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get table fragmentation', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get table fragmentation', $e);
             return null;
         }
     }
@@ -1096,7 +1096,7 @@ class Beacon
                 : $this->monitorDb()->selectOne('SELECT buffers_backend FROM pg_stat_bgwriter');
             return $row ? (int) $row->buffers_backend : null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get bgwriter backend writes', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get bgwriter backend writes', $e);
             return null;
         }
     }
@@ -1125,7 +1125,7 @@ class Beacon
             if ($hit === null || $base == 0) return null;
             return round(($hit / $base) * 100, 2);
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get MSSQL buffer cache hit ratio', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get MSSQL buffer cache hit ratio', $e);
             return null;
         }
     }
@@ -1145,7 +1145,7 @@ class Beacon
 
             return $row ? (int) $row->cntr_value : null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get MSSQL batch requests/sec', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get MSSQL batch requests/sec', $e);
             return null;
         }
     }
@@ -1165,7 +1165,7 @@ class Beacon
 
             return $row && $row->used_mb !== null ? (float) $row->used_mb : null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get tempdb usage', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get tempdb usage', $e);
             return null;
         }
     }
@@ -1205,7 +1205,7 @@ class Beacon
 
             return $connections > 0 ? round((1 - $created / $connections) * 100, 2) : null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get thread cache hit ratio', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get thread cache hit ratio', $e);
             return null;
         }
     }
@@ -1249,7 +1249,7 @@ class Beacon
 
             return null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get tables without PK count', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get tables without PK count', $e);
             return null;
         }
     }
@@ -1266,7 +1266,7 @@ class Beacon
             );
             return $row ? (int) $row->cnt : null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get idle-in-transaction connections', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get idle-in-transaction connections', $e);
             return null;
         }
     }
@@ -1284,7 +1284,7 @@ class Beacon
             );
             return $row && $row->retained_mb !== null ? (float) $row->retained_mb : null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get replication slot WAL retention', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get replication slot WAL retention', $e);
             return null;
         }
     }
@@ -1308,7 +1308,7 @@ class Beacon
 
             return $total > 0 ? round(($req / $total) * 100, 2) : null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get forced checkpoint ratio', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get forced checkpoint ratio', $e);
             return null;
         }
     }
@@ -1338,7 +1338,7 @@ class Beacon
                 'fragmentation_pct' => (float) $r->fragmentation_pct,
             ], $rows);
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get fragmented indexes', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get fragmented indexes', $e);
             return [];
         }
     }
@@ -1357,7 +1357,7 @@ class Beacon
             );
             return $row ? (int) $row->cntr_value : null;
         } catch (\Throwable $e) {
-            Log::warning('BeaconX: Failed to get SQL compilations/sec', ['error' => $e->getMessage()]);
+            $this->warn('BeaconX: Failed to get SQL compilations/sec', $e);
             return null;
         }
     }
