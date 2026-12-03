@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Support\Facades\DB;
 use WatchTowerX\BeaconX\Tests\IntegrationTestCase;
 
 beforeEach(function () {
@@ -33,4 +34,14 @@ it('reports fragmented indexes as a list', function () {
     [$db] = collectDatabaseWithWarnings();
 
     expect($db['mssql_fragmented_indexes'])->toBeArray();
+});
+
+it('counts idle connections, not only busy ones', function () {
+    // The test's own connection stays open and idle while BeaconX queries
+    // on its own copy, so at least two connections are open
+    DB::connection()->getPdo();
+
+    [$db] = collectDatabaseWithWarnings();
+
+    expect($db['connections_active'])->toBeGreaterThanOrEqual(2);
 });
