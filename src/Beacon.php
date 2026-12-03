@@ -51,6 +51,8 @@ class Beacon
             'runtime' => [
                 'php' => PHP_VERSION,
                 'laravel' => app()->version(),
+                // Windows, Linux, Darwin, BSD, Solaris or Unknown
+                'os' => PHP_OS_FAMILY,
             ]
         ];
 
