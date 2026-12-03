@@ -72,7 +72,7 @@ Metrics span 8 categories. Key implementation details:
 Cross-platform collection with graceful fallbacks:
 - **Disk/RAM/CPU**: Windows uses `wmic` commands; Linux uses `free`, `sys_getloadavg()`
 - **Network/Disk I/O**: Linux only (uses `/proc/net/dev` and `iostat`); returns 0 on Windows
-- **Uptime**: Linux only (uses `/proc/uptime`); returns 0 on Windows
+- **Uptime**: Linux uses `/proc/uptime`; Windows uses `wmic os get LastBootUpTime`
 
 ### Application Workload
 - Queries `failed_jobs`, `jobs` tables with `Schema::hasTable()` checks
@@ -259,9 +259,9 @@ Client must:
 
 ## Cross-Platform Windows/Linux Handling
 
-Platform detection:
+Platform detection (in `Metrics\SystemMetrics`):
 ```php
-if (strtoupper(substr(PHP_OS, 0, 3)) === ''WIN'') {
+if (PHP_OS_FAMILY === 'Windows') {
     // Windows-specific logic (wmic commands)
 } else {
     // Linux/Mac logic (shell commands)
@@ -271,8 +271,7 @@ if (strtoupper(substr(PHP_OS, 0, 3)) === ''WIN'') {
 **Windows limitations:**
 - Network I/O: Returns 0 (no /proc/net/dev)
 - Disk I/O: Returns 0 (iostat not available)
-- System uptime: Returns 0 (no /proc/uptime)
-- These intentional graceful failures, not bugs
+- These are intentional graceful failures, not bugs. Disk, RAM, CPU and uptime work on Windows via `wmic`
 
 ## HTTP Transmission Details
 
