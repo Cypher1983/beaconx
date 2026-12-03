@@ -45,10 +45,13 @@ class Beacon
     private function getWorkloadStats(): array
     {
         try {
+            // jobs.created_at is an unsigned integer (Unix timestamp), so compare
+            // against a timestamp rather than using whereDate(), which casts the
+            // column to a date and fails on PostgreSQL and SQL Server.
             return [
                 'failed_jobs' => Schema::hasTable('failed_jobs') ? DB::table('failed_jobs')->count() : 0,
                 'pending_jobs' => Schema::hasTable('jobs') ? DB::table('jobs')->count() : 0,
-                'processed_today' => Schema::hasTable('jobs') ? DB::table('jobs')->whereDate('created_at', today())->count() : 0,
+                'processed_today' => Schema::hasTable('jobs') ? DB::table('jobs')->where('created_at', '>=', today()->getTimestamp())->count() : 0,
             ];
         } catch (\Throwable $e) {
             Log::warning('BeaconX: Failed to get workload stats', ['error' => $e->getMessage()]);
