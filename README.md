@@ -622,6 +622,14 @@ For enhanced cache statistics, use Redis as your cache driver. BeaconX will auto
 
 BeaconX automatically gathers and transmits comprehensive health metrics across multiple categories:
 
+### Report Metadata (`meta`)
+
+- **Collected At:** When collection started, as ISO 8601 UTC (e.g. `2026-12-03T10:15:00Z`)
+- **BeaconX Version:** Installed package version (e.g. `v8.4.0`), or `null` if Composer cannot report it. Also sent in the `User-Agent: BeaconX/<version>` header
+- **Hostname:** The server's hostname (the container ID in Docker)
+- **Environment:** The `APP_ENV` of the client application
+- **Collection Time (ms):** How long BeaconX took to collect the metrics
+
 ### System Metrics
 
 - **Disk Usage:** Percentage of disk space used
