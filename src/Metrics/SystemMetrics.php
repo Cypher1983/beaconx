@@ -221,10 +221,12 @@ class SystemMetrics
                 if (isset($this->windowsCim['uptime'])) return $this->windowsCim['uptime'];
                 $output = @shell_exec('wmic os get LastBootUpTime /Value 2>nul');
                 if (!$output) return 0;
-                preg_match('/LastBootUpTime=(\d{14})/', $output, $match);
+                // Local time plus its offset from UTC in minutes, e.g.
+                // 20261201194617.704671+120: read as UTC, then remove the offset
+                preg_match('/LastBootUpTime=(\d{14})\.\d+([+-]\d+)/', $output, $match);
                 if (empty($match[1])) return 0;
-                $boot = \DateTime::createFromFormat('YmdHis', substr($match[1], 0, 14));
-                return $boot ? (int) (time() - $boot->getTimestamp()) : 0;
+                $boot = \DateTime::createFromFormat('YmdHis', $match[1], new \DateTimeZone('UTC'));
+                return $boot ? (int) (time() - ($boot->getTimestamp() - (int) $match[2] * 60)) : 0;
             }
             // Read directly: works where shell_exec is disabled
             $uptime = @file_get_contents('/proc/uptime');
