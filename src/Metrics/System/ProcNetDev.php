@@ -26,9 +26,14 @@ class ProcNetDev
     /**
      * Bytes received and transmitted per interface, real interfaces only.
      *
+     * An interface stacked on a real one (a bond on its members, a VLAN on
+     * its parent, a bridge on its ports) is left out too: its traffic is
+     * already counted on the interface it sits on.
+     *
+     * @param  array<string, list<string>>  $lowerDevices  from lowerDevices()
      * @return array<string, array{rx: int, tx: int}>
      */
-    public static function interfaces(string $contents): array
+    public static function interfaces(string $contents, array $lowerDevices = []): array
     {
         $interfaces = [];
 
@@ -48,7 +53,15 @@ class ProcNetDev
             $interfaces[$name] = ['rx' => (int) $fields[0], 'tx' => (int) $fields[8]];
         }
 
-        return $interfaces;
+        // Checked against every real interface, stacked or not, so a VLAN on
+        // a bond goes too, not just the bond
+        $real = array_keys($interfaces);
+
+        return array_filter(
+            $interfaces,
+            fn (string $name) => !array_intersect($lowerDevices[$name] ?? [], $real),
+            ARRAY_FILTER_USE_KEY
+        );
     }
 
     /**
