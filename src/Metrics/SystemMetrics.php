@@ -9,6 +9,7 @@ use WatchTowerX\BeaconX\Metrics\System\MemInfo;
 use WatchTowerX\BeaconX\Metrics\System\ProcNetDev;
 use WatchTowerX\BeaconX\Metrics\System\ProcStat;
 use WatchTowerX\BeaconX\Metrics\System\ProcUptime;
+use WatchTowerX\BeaconX\Metrics\System\WindowsCim;
 
 /**
  * Host metrics: disk, memory, CPU, network, disk I/O and uptime.
@@ -17,8 +18,18 @@ class SystemMetrics
 {
     use LogsThrottledWarnings;
 
+    /**
+     * Windows RAM, CPU and uptime from one PowerShell call per report; null
+     * off Windows or where PowerShell gives nothing (wmic is the fallback)
+     *
+     * @var array{ram: ?float, cpu: ?float, uptime: ?int}|null
+     */
+    private ?array $windowsCim = null;
+
     public function collect(): array
     {
+        $this->windowsCim = PHP_OS_FAMILY === 'Windows' ? $this->readWindowsCim() : null;
+
         return [
             'disk' => $this->getDiskPercentage(),
             'ram' => $this->getRamPercentage(),
@@ -47,10 +58,25 @@ class SystemMetrics
         }
     }
 
+    /**
+     * RAM, CPU and uptime through CIM (PowerShell), which works where wmic
+     * is removed (Windows 11 24H2, Server 2025)
+     */
+    private function readWindowsCim(): ?array
+    {
+        try {
+            return WindowsCim::read();
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to read Windows metrics through CIM', $e);
+            return null;
+        }
+    }
+
     private function getRamPercentage()
     {
         try {
             if (PHP_OS_FAMILY === 'Windows') {
+                if (isset($this->windowsCim['ram'])) return $this->windowsCim['ram'];
                 $mem = @shell_exec('wmic OS get TotalVisibleMemorySize,FreePhysicalMemory /value');
                 if (!$mem) return 0;
                 preg_match('/TotalVisibleMemorySize=(\d+)/', $mem, $totalMatch);
@@ -75,6 +101,7 @@ class SystemMetrics
     {
         try {
             if (PHP_OS_FAMILY === 'Windows') {
+                if (isset($this->windowsCim['cpu'])) return $this->windowsCim['cpu'];
                 $cpu = @shell_exec('wmic cpu get loadpercentage /value');
                 $matches = [];
                 if ($cpu && preg_match('/LoadPercentage=(\d+)/', $cpu, $matches)) {
@@ -191,6 +218,7 @@ class SystemMetrics
     {
         try {
             if (PHP_OS_FAMILY === 'Windows') {
+                if (isset($this->windowsCim['uptime'])) return $this->windowsCim['uptime'];
                 $output = @shell_exec('wmic os get LastBootUpTime /Value 2>nul');
                 if (!$output) return 0;
                 preg_match('/LastBootUpTime=(\d{14})/', $output, $match);
