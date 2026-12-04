@@ -377,7 +377,7 @@ Some system-level metrics require additional utilities that may not be present i
 - **CPU Usage**: Reads `/proc/stat` (always present on Linux, including containers); the load-average fallback for other systems needs `nproc`
 - **Network I/O**: Requires `/proc/net/dev` access
 - **Disk I/O**: Requires `iostat` command
-- **System Uptime**: Requires `/proc/uptime` access
+- **System Uptime**: Reads `/proc/uptime` (always present on Linux, including containers)
 
 When these utilities are unavailable, BeaconX gracefully returns safe default values (typically `0`) without breaking functionality.
 
@@ -417,7 +417,7 @@ RUN apk add --no-cache sysstat
 | **CPU Usage**            | ✅ Full       | `/proc/stat`                    |
 | **Network I/O**          | ⚠️ Limited    | Requires `/proc/net/dev` access |
 | **Disk I/O**             | ⚠️ Limited    | Requires `iostat` command       |
-| **System Uptime**        | ⚠️ Limited    | Requires `/proc/uptime` access  |
+| **System Uptime**        | ✅ Full       | `/proc/uptime`                  |
 
 ## Laravel Multi-Tenancy Compatibility
 
@@ -650,7 +650,7 @@ BeaconX automatically gathers and transmits comprehensive health metrics across 
 - **Load Average:** The 1, 5 and 15 minute load averages (`load_avg`) — processes running or waiting, including those waiting for disk I/O on Linux. `null` on Windows
 - **Network I/O:** Bytes received (`rx`) and transmitted (`tx`) since boot, summed over every real interface, with a per-interface breakdown in `interfaces`. Loopback, container bridges (`docker*`, `veth*`, `br-*`), overlay networks and tunnels are left out, since their traffic is either local or already counted on a real interface. So are bonds, VLANs and host bridges (e.g. `bond0`, `eth0.100`, `br0`): their traffic is counted once, on the interfaces they sit on, as `/sys/class/net` records them. In a container this is the container's own interface
 - **Disk I/O:** Read (`reads`) and write (`writes`) operations per second from `iostat`, summed over every whole disk (`sd*`, `vd*`, `xvd*`, `nvme*n*`, `mmcblk*`), with a per-disk breakdown in `devices`. Partitions, RAID (`md*`), LVM (`dm-*`) and loop devices are left out, since their I/O is already counted on the disks beneath them
-- **System Uptime:** Seconds since system boot
+- **System Uptime:** Seconds since system boot, from `/proc/uptime` on Linux (read directly, so it works where `shell_exec` is disabled); `wmic` on Windows. In a container this is the host's uptime
 
 ### Application Workload
 
