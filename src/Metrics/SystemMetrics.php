@@ -4,6 +4,7 @@ namespace WatchTowerX\BeaconX\Metrics;
 
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 use WatchTowerX\BeaconX\Metrics\System\DiskUsage;
+use WatchTowerX\BeaconX\Metrics\System\Iostat;
 use WatchTowerX\BeaconX\Metrics\System\ProcNetDev;
 use WatchTowerX\BeaconX\Metrics\System\ProcStat;
 
@@ -156,39 +157,33 @@ class SystemMetrics
 
     private function getDiskIO(): array
     {
+        $default = ['reads' => 0, 'writes' => 0, 'devices' => []];
+
         if (PHP_OS_FAMILY === 'Windows') {
-            return ['reads' => 0, 'writes' => 0];
+            return $default;
         }
         try {
-            // Extended stats include r/s and w/s; column order differs between
-            // sysstat versions, so locate the columns by their header names.
+            // Reads and writes per second, summed over every whole disk;
+            // partitions, RAID, LVM and loop devices are left out.
             // LC_ALL=C keeps the decimal separator a dot.
             $iostat = @shell_exec('LC_ALL=C iostat -dx 1 1 2>/dev/null');
-            if (!$iostat) return ['reads' => 0, 'writes' => 0];
+            if (!$iostat) return $default;
 
-            $header = null;
-            foreach (explode("\n", $iostat) as $line) {
-                $cols = preg_split('/\s+/', trim($line));
-                if (str_starts_with($cols[0], 'Device')) {
-                    $header = $cols;
-                    continue;
-                }
-                if ($header && preg_match('/^(sd|vd|xvd|nvme)/', $cols[0])) {
-                    $r = array_search('r/s', $header, true);
-                    $w = array_search('w/s', $header, true);
-                    if ($r === false || $w === false || !isset($cols[$r], $cols[$w])) break;
+            $devices = Iostat::devices($iostat);
+            if ($devices === []) return $default;
 
-                    return [
-                        'reads' => round((float) $cols[$r], 2),
-                        'writes' => round((float) $cols[$w], 2),
-                    ];
-                }
-            }
-
-            return ['reads' => 0, 'writes' => 0];
+            return [
+                'reads' => round(array_sum(array_column($devices, 'reads')), 2),
+                'writes' => round(array_sum(array_column($devices, 'writes')), 2),
+                'devices' => array_map(
+                    fn (string $name, array $rates) => ['name' => $name] + $rates,
+                    array_keys($devices),
+                    $devices
+                ),
+            ];
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get disk I/O', $e);
-            return ['reads' => 0, 'writes' => 0];
+            return $default;
         }
     }
 
