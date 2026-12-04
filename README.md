@@ -649,7 +649,7 @@ BeaconX automatically gathers and transmits comprehensive health metrics across 
 - **RAM Usage:** Percentage of memory utilization
 - **CPU Usage:** Percentage of CPU time spent busy, measured over half a second from `/proc/stat` on Linux (time waiting for disk I/O counts as idle, as in `top`); `wmic` on Windows; load average per core elsewhere. In a container this is the host's CPU
 - **Load Average:** The 1, 5 and 15 minute load averages (`load_avg`) — processes running or waiting, including those waiting for disk I/O on Linux. `null` on Windows
-- **Network I/O:** Bytes received and transmitted
+- **Network I/O:** Bytes received (`rx`) and transmitted (`tx`) since boot, summed over every real interface, with a per-interface breakdown in `interfaces`. Loopback, container bridges (`docker*`, `veth*`, `br-*`), overlay networks and tunnels are left out, since their traffic is either local or already counted on a real interface. In a container this is the container's own interface
 - **Disk I/O:** Read/write operations per second
 - **System Uptime:** Seconds since system boot
 
