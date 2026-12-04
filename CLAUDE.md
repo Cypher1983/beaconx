@@ -61,7 +61,7 @@ Each metric method is wrapped in try/catch and returns a safe default (0, null, 
 - `verify_ssl` - Verify the hub's TLS certificate (from `WATCHTOWER_VERIFY_SSL` env var, default `false` for self-signed hubs)
 - `system_db_connection` - Optional alternate DB connection for elevated monitoring user (from `DB_MONITOR_CONNECTION` env var)
 - `query_timeout` - Connect and per-query timeout in seconds for BeaconX's own DB connections (from `WATCHTOWER_DB_TIMEOUT`, default 5)
-- `log_throttle_minutes` - Minutes before the same warning is logged again (from `WATCHTOWER_LOG_THROTTLE`, default 60; 0 disables)
+- `log_throttle_minutes` - Minutes before the same warning or transmit error is logged again (from `WATCHTOWER_LOG_THROTTLE`, default 60; 0 disables)
 - `heavy_metrics_ttl` - Minutes to cache schema-wide metrics (from `WATCHTOWER_HEAVY_METRICS_TTL`, default 15; 0 disables)
 - `retries` - Times `beacon:transmit` retries an unreachable hub, 5xx or 429 (from `WATCHTOWER_RETRIES`, default 2; 0 disables)
 - `disk_path` - Path on the disk reported as `system.disk` (from `WATCHTOWER_DISK_PATH`, default the application directory, `base_path()`)
@@ -119,7 +119,7 @@ private function getMetric()
 }
 ```
 
-`warn()` (trait `Concerns\LogsThrottledWarnings`) logs each distinct message at most once per `beacon.log_throttle_minutes` (via `Cache::add`), falling back to unthrottled logging if the cache fails. Never call `Log::warning` directly from a metric.
+`warn()` (trait `Concerns\LogsThrottledWarnings`) logs each distinct message at most once per `beacon.log_throttle_minutes`, through `Support\ThrottledLog::log($level, $message, $context)` (via `Cache::add`), falling back to unthrottled logging if the cache fails. Never call `Log::warning` directly from a metric. Keep messages fixed and put details in the context: the message is what is throttled. `TransmitMetrics` calls `ThrottledLog` directly, because the trait's `warn()` would replace Artisan's `Command::warn()`.
 
 ### Timeout Protection
 Database metrics never use the app's connections directly. `Database\MonitorConnections` registers (once per run, per source connection) a `beaconx_<source>` copy of the connection with:
@@ -295,7 +295,7 @@ From `src/Commands/TransmitMetrics.php`:
 - SSL verification skipped via `->withoutVerifying()` unless `beacon.verify_ssl` is true
 - 10-second timeout
 - Retries `beacon.retries` times (1s, 2s, ... apart) on `ConnectionException`, 5xx and 429; never on other 4xx. `emit()` runs once, before the first attempt. Tests use `Sleep::fake()`
-- Logs error if status code not 2xx
+- Logs each failure to the application log through `ThrottledLog` (the scheduler discards console output): `error` for a non-2xx response (`Hub rejected the signal (HTTP <status>)`, response in context) or a `\Throwable` (`Failed to transmit signal`), `warning` for missing config
 - Returns `Command::FAILURE` on missing config, non-2xx response or any `\Throwable`; `Command::SUCCESS` otherwise
 - `--dry-run` prints the payload as JSON and sends nothing (no hub URL or token needed)
 
