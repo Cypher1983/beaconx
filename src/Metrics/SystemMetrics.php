@@ -8,6 +8,7 @@ use WatchTowerX\BeaconX\Metrics\System\Iostat;
 use WatchTowerX\BeaconX\Metrics\System\MemInfo;
 use WatchTowerX\BeaconX\Metrics\System\ProcNetDev;
 use WatchTowerX\BeaconX\Metrics\System\ProcStat;
+use WatchTowerX\BeaconX\Metrics\System\ProcUptime;
 
 /**
  * Host metrics: disk, memory, CPU, network, disk I/O and uptime.
@@ -197,10 +198,10 @@ class SystemMetrics
                 $boot = \DateTime::createFromFormat('YmdHis', substr($match[1], 0, 14));
                 return $boot ? (int) (time() - $boot->getTimestamp()) : 0;
             }
-            $uptime = @shell_exec('cat /proc/uptime 2>/dev/null');
-            if (!$uptime) return 0;
-            $parts = explode(' ', trim($uptime));
-            return isset($parts[0]) ? (int) $parts[0] : 0;
+            // Read directly: works where shell_exec is disabled
+            $uptime = @file_get_contents('/proc/uptime');
+            if ($uptime === false) return 0;
+            return ProcUptime::seconds($uptime) ?? 0;
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get uptime', $e);
             return 0;
