@@ -31,7 +31,7 @@ it('emits the payload shape the hub expects', function () {
         ->and($payload['system']['ram'])->toBeNumeric()
         ->and($payload['system']['cpu'])->toBeFloat()
         ->and(array_keys($payload['system']['network']))->toBe(['rx', 'tx', 'interfaces'])
-        ->and(array_keys($payload['system']['disk_io']))->toBe(['reads', 'writes'])
+        ->and(array_keys($payload['system']['disk_io']))->toBe(['reads', 'writes', 'devices'])
         ->and($payload['system']['uptime'])->toBeInt()
         ->and(array_keys($payload['system']['load_avg']))->toBe(['1m', '5m', '15m']);
 
