@@ -655,8 +655,8 @@ BeaconX automatically gathers and transmits comprehensive health metrics across 
 ### Application Workload
 
 - **Queue Driver:** The application's default queue connection (`QUEUE_CONNECTION`). The job counts below only reflect the `database` driver; with Redis, SQS or another driver they stay at 0
-- **Failed Jobs:** Total number of failed background jobs
-- **Pending Jobs:** Number of queued jobs waiting to be processed
+- **Failed Jobs:** Total number of failed background jobs, in the table and connection Laravel uses for them (`queue.failed.table`, `queue.failed.database`)
+- **Pending Jobs:** Number of queued jobs waiting to be processed, in the jobs table and connection of the database queue (`queue.connections.database.table` and `.connection`, or those of the default queue connection when it uses the `database` driver)
 - **Processed Today:** Jobs queued today that are still waiting in the `jobs` table (Laravel deletes jobs once processed, so completed jobs cannot be counted; database queue driver only)
 
 ### Database Health
