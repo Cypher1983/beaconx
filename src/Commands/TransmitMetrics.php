@@ -7,6 +7,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use WatchTowerX\BeaconX\Beacon;
+use WatchTowerX\BeaconX\Support\ThrottledLog;
 
 class TransmitMetrics extends Command
 {
@@ -28,6 +29,7 @@ class TransmitMetrics extends Command
 
         if (!$url || !$token) {
             $this->error('BeaconX: Hub URL or Token not found in .env');
+            ThrottledLog::log('warning', 'BeaconX: Hub URL or token not configured');
             return self::FAILURE;
         }
 
@@ -63,9 +65,14 @@ class TransmitMetrics extends Command
             if (!empty($body)) {
                 $this->error("Response: " . substr($body, 0, 500));
             }
+            // The scheduler discards console output: the log is where this shows
+            ThrottledLog::log('error', "BeaconX: Hub rejected the signal (HTTP {$statusCode})", [
+                'response' => substr($body, 0, 500),
+            ]);
             return self::FAILURE;
         } catch (\Throwable $e) {
             $this->error('❌ Failed to transmit signal: ' . $e->getMessage());
+            ThrottledLog::log('error', 'BeaconX: Failed to transmit signal', ['error' => $e->getMessage()]);
             return self::FAILURE;
         }
     }
