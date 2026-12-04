@@ -743,7 +743,7 @@ Deadlocks, MySQL slow queries and the SQL Server per-second counters are reporte
 ### Operational Metrics
 
 - **Log File Sizes:** Size of application log files
-- **Active Sessions:** Number of users with recent activity
+- **Active Sessions:** Sessions active in the last 30 minutes. For the `database` driver, counted in the table and connection Laravel uses (`session.table`, `session.connection`); for the `file` driver, recently modified session files; `0` for other drivers
 
 ### Runtime Environment
 

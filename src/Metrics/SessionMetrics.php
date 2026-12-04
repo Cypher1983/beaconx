@@ -3,7 +3,6 @@
 namespace WatchTowerX\BeaconX\Metrics;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 
 /**
@@ -25,8 +24,13 @@ class SessionMetrics
         try {
             $driver = config('session.driver');
 
-            if ($driver === 'database' && Schema::hasTable('sessions')) {
-                return DB::table('sessions')
+            if ($driver === 'database') {
+                // The table and connection Laravel's session handler uses
+                $connection = DB::connection(config('session.connection'));
+                $table = config('session.table') ?: 'sessions';
+                if (!$connection->getSchemaBuilder()->hasTable($table)) return 0;
+
+                return $connection->table($table)
                     ->where('last_activity', '>=', now()->subMinutes(30)->timestamp)
                     ->count();
             } elseif ($driver === 'redis') {
