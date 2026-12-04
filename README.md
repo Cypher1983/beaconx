@@ -373,7 +373,7 @@ BeaconX is fully compatible with Docker containers and works seamlessly in conta
 
 Some system-level metrics require additional utilities that may not be present in minimal Docker images:
 
-- **RAM Usage**: Requires `free` command
+- **RAM Usage**: Reads `/proc/meminfo` (always present on Linux, including containers)
 - **CPU Usage**: Reads `/proc/stat` (always present on Linux, including containers); the load-average fallback for other systems needs `nproc`
 - **Network I/O**: Requires `/proc/net/dev` access
 - **Disk I/O**: Requires `iostat` command
@@ -390,7 +390,6 @@ FROM php:8.1-fpm
 
 # Install system monitoring utilities
 RUN apt-get update && apt-get install -y \
-    procps \
     sysstat \
     && rm -rf /var/lib/apt/lists/*
 ```
@@ -398,7 +397,7 @@ RUN apt-get update && apt-get install -y \
 Or for Alpine-based images:
 
 ```dockerfile
-RUN apk add --no-cache procps sysstat
+RUN apk add --no-cache sysstat
 ```
 
 ### 📊 **Docker Metrics Status**
@@ -414,7 +413,7 @@ RUN apk add --no-cache procps sysstat
 | **Log Sizes**            | ✅ Full       | File system access              |
 | **Sessions**             | ✅ Full       | Laravel session handling        |
 | **Disk Usage**           | ✅ Full       | PHP `disk_free_space()`         |
-| **RAM Usage**            | ⚠️ Limited    | Requires `free` command         |
+| **RAM Usage**            | ✅ Full       | `/proc/meminfo`                 |
 | **CPU Usage**            | ✅ Full       | `/proc/stat`                    |
 | **Network I/O**          | ⚠️ Limited    | Requires `/proc/net/dev` access |
 | **Disk I/O**             | ⚠️ Limited    | Requires `iostat` command       |
@@ -646,7 +645,7 @@ BeaconX automatically gathers and transmits comprehensive health metrics across 
 ### System Metrics
 
 - **Disk Usage:** Percentage of space used on the disk holding the application (or `WATCHTOWER_DISK_PATH`)
-- **RAM Usage:** Percentage of memory utilization
+- **RAM Usage:** Percentage of memory in use, from `/proc/meminfo` on Linux: memory not available to new processes, so the page cache counts as free, as in `free`; `wmic` on Windows. In a container this is the host's memory
 - **CPU Usage:** Percentage of CPU time spent busy, measured over half a second from `/proc/stat` on Linux (time waiting for disk I/O counts as idle, as in `top`); `wmic` on Windows; load average per core elsewhere. In a container this is the host's CPU
 - **Load Average:** The 1, 5 and 15 minute load averages (`load_avg`) — processes running or waiting, including those waiting for disk I/O on Linux. `null` on Windows
 - **Network I/O:** Bytes received (`rx`) and transmitted (`tx`) since boot, summed over every real interface, with a per-interface breakdown in `interfaces`. Loopback, container bridges (`docker*`, `veth*`, `br-*`), overlay networks and tunnels are left out, since their traffic is either local or already counted on a real interface. So are bonds, VLANs and host bridges (e.g. `bond0`, `eth0.100`, `br0`): their traffic is counted once, on the interfaces they sit on, as `/sys/class/net` records them. In a container this is the container's own interface
@@ -833,7 +832,7 @@ A: The `wmic` command is required. Ensure it's available on your Windows system 
 
 **Q: Why are system metrics returning 0 in Docker?**
 
-A: Some utilities like `free`, `npm`, and `iostat` may not be installed. Install them in your Docker image - see the Docker Compatibility section for details.
+A: Some utilities like `npm` and `iostat` may not be installed. Install them in your Docker image - see the Docker Compatibility section for details.
 
 **Q: How do I enable request logging for response time metrics?**
 

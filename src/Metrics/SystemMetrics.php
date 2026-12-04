@@ -5,6 +5,7 @@ namespace WatchTowerX\BeaconX\Metrics;
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 use WatchTowerX\BeaconX\Metrics\System\DiskUsage;
 use WatchTowerX\BeaconX\Metrics\System\Iostat;
+use WatchTowerX\BeaconX\Metrics\System\MemInfo;
 use WatchTowerX\BeaconX\Metrics\System\ProcNetDev;
 use WatchTowerX\BeaconX\Metrics\System\ProcStat;
 
@@ -59,12 +60,10 @@ class SystemMetrics
                 $used = $total - $free;
                 return round(($used / $total) * 100, 2);
             }
-            $mem = @shell_exec('free -m');
-            if (!$mem) return 0;
-            $lines = explode("\n", trim($mem));
-            if (count($lines) < 2) return 0;
-            $stats = preg_split('/\s+/', $lines[1]);
-            return count($stats) > 2 ? round(($stats[2] / $stats[1]) * 100, 2) : 0;
+            // The file `free` reads: needs neither procps nor shell_exec
+            $meminfo = @file_get_contents('/proc/meminfo');
+            if ($meminfo === false) return 0;
+            return MemInfo::usedPercent($meminfo) ?? 0;
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get RAM usage', $e);
             return 0;
