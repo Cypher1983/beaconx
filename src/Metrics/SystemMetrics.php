@@ -4,6 +4,7 @@ namespace WatchTowerX\BeaconX\Metrics;
 
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 use WatchTowerX\BeaconX\Metrics\System\DiskUsage;
+use WatchTowerX\BeaconX\Metrics\System\ProcNetDev;
 use WatchTowerX\BeaconX\Metrics\System\ProcStat;
 
 /**
@@ -124,23 +125,31 @@ class SystemMetrics
 
     private function getNetworkStats(): array
     {
+        $default = ['rx' => 0, 'tx' => 0, 'interfaces' => []];
+
         if (PHP_OS_FAMILY === 'Windows') {
-            return ['rx' => 0, 'tx' => 0];
+            return $default;
         }
         try {
-            $netstat = @shell_exec('cat /proc/net/dev 2>/dev/null | grep -E "(eth0|enp|wlan)" | head -1');
-            if (!$netstat) return ['rx' => 0, 'tx' => 0];
+            // Bytes since boot, summed over every real interface (eth*, ens*,
+            // eno*, bond*, wlan*, ...); loopback and virtual ones are left out
+            $netDev = @file_get_contents('/proc/net/dev');
+            if ($netDev === false) return $default;
 
-            $parts = preg_split('/\s+/', trim($netstat));
-            if (count($parts) < 10) return ['rx' => 0, 'tx' => 0];
+            $interfaces = ProcNetDev::interfaces($netDev);
 
             return [
-                'rx' => (int) $parts[1],
-                'tx' => (int) $parts[9],
+                'rx' => array_sum(array_column($interfaces, 'rx')),
+                'tx' => array_sum(array_column($interfaces, 'tx')),
+                'interfaces' => array_map(
+                    fn (string $name, array $bytes) => ['name' => $name] + $bytes,
+                    array_keys($interfaces),
+                    $interfaces
+                ),
             ];
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to get network stats', $e);
-            return ['rx' => 0, 'tx' => 0];
+            return $default;
         }
     }
 
