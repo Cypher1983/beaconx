@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Support\Facades\File;
 use WatchTowerX\BeaconX\Metrics\System\ProcNetDev;
 
 const PROC_NET_DEV = <<<'TXT'
@@ -37,4 +38,54 @@ it('reads the interface of a container', function () {
 it('ignores lines it cannot read', function () {
     expect(ProcNetDev::interfaces(''))->toBe([])
         ->and(ProcNetDev::interfaces("eth0: 1 2 3\n"))->toBe([]);
+});
+
+it('reads the interfaces each interface sits on', function () {
+    $dir = sys_get_temp_dir() . '/beaconx-net-' . uniqid();
+    foreach (['eth0', 'eth1', 'bond0/lower_eth0', 'bond0/lower_eth1', 'eth0.100/lower_eth0'] as $path) {
+        File::ensureDirectoryExists("{$dir}/{$path}");
+    }
+
+    try {
+        expect(ProcNetDev::lowerDevices($dir))->toBe([
+            'bond0' => ['eth0', 'eth1'],
+            'eth0.100' => ['eth0'],
+        ]);
+    } finally {
+        File::deleteDirectory($dir);
+    }
+});
+
+it('reads no stacked interfaces where /sys/class/net is missing', function () {
+    expect(ProcNetDev::lowerDevices(sys_get_temp_dir() . '/beaconx-missing-' . uniqid()))->toBe([]);
+});
+
+it('counts stacked interfaces once, on the interfaces they sit on', function () {
+    $netDev = <<<'TXT'
+  eth0: 1000 1 0 0 0 0 0 0 100 1 0 0 0 0 0 0
+  eth1: 2000 1 0 0 0 0 0 0 200 1 0 0 0 0 0 0
+ bond0: 3000 1 0 0 0 0 0 0 300 1 0 0 0 0 0 0
+bond0.100: 500 1 0 0 0 0 0 0 50 1 0 0 0 0 0 0
+  eth2: 4000 1 0 0 0 0 0 0 400 1 0 0 0 0 0 0
+eth2.200: 700 1 0 0 0 0 0 0 70 1 0 0 0 0 0 0
+   br0: 4000 1 0 0 0 0 0 0 400 1 0 0 0 0 0 0
+TXT;
+
+    expect(ProcNetDev::interfaces($netDev, [
+        'bond0' => ['eth0', 'eth1'],
+        'bond0.100' => ['bond0'],
+        'eth2.200' => ['eth2'],
+        'br0' => ['eth2'],
+    ]))->toBe([
+        'eth0' => ['rx' => 1000, 'tx' => 100],
+        'eth1' => ['rx' => 2000, 'tx' => 200],
+        'eth2' => ['rx' => 4000, 'tx' => 400],
+    ]);
+});
+
+it('keeps an interface stacked only on virtual ones', function () {
+    $netDev = "lxcbr0: 900 1 0 0 0 0 0 0 90 1 0 0 0 0 0 0\nveth1a2b: 900 1 0 0 0 0 0 0 90 1 0 0 0 0 0 0\n";
+
+    expect(ProcNetDev::interfaces($netDev, ['lxcbr0' => ['veth1a2b']]))
+        ->toBe(['lxcbr0' => ['rx' => 900, 'tx' => 90]]);
 });

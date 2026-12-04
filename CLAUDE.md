@@ -75,7 +75,7 @@ Cross-platform collection with graceful fallbacks:
 - **Disk/RAM/CPU**: Windows uses `wmic` commands; Linux uses `free` for RAM, and two `/proc/stat` snapshots 500 ms apart for CPU (parsed by `Metrics\System\ProcStat`, which tests call directly), falling back to load average per core where `/proc/stat` is missing
 - **Disk usage**: the disk holding `beacon.disk_path` (default `base_path()`, not `/`, so containers report their mounted volume), via `Metrics\System\DiskUsage`, which tests call directly
 - **Load average**: `load_avg` (`1m`, `5m`, `15m`) from `sys_getloadavg()`; null values on Windows
-- **Network/Disk I/O**: Linux only (uses `/proc/net/dev` and `iostat`); returns 0 on Windows. Network `rx`/`tx` are bytes since boot summed over real interfaces, with a per-interface `interfaces` list; `Metrics\System\ProcNetDev` (tested directly) parses the file and leaves out loopback and virtual interfaces
+- **Network/Disk I/O**: Linux only (uses `/proc/net/dev` and `iostat`); returns 0 on Windows. Network `rx`/`tx` are bytes since boot summed over real interfaces, with a per-interface `interfaces` list; `Metrics\System\ProcNetDev` (tested directly) parses the file and leaves out loopback and virtual interfaces, plus interfaces stacked on a real one (bond, VLAN, bridge), found through the `lower_*` links `ProcNetDev::lowerDevices()` reads from `/sys/class/net`
 - **Uptime**: Linux uses `/proc/uptime`; Windows uses `wmic os get LastBootUpTime`
 
 ### Application Workload
