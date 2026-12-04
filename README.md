@@ -645,12 +645,12 @@ BeaconX automatically gathers and transmits comprehensive health metrics across 
 ### System Metrics
 
 - **Disk Usage:** Percentage of space used on the disk holding the application (or `WATCHTOWER_DISK_PATH`)
-- **RAM Usage:** Percentage of memory in use, from `/proc/meminfo` on Linux: memory not available to new processes, so the page cache counts as free, as in `free`; `wmic` on Windows. In a container this is the host's memory
-- **CPU Usage:** Percentage of CPU time spent busy, measured over half a second from `/proc/stat` on Linux (time waiting for disk I/O counts as idle, as in `top`); `wmic` on Windows; load average per core elsewhere. In a container this is the host's CPU
+- **RAM Usage:** Percentage of memory in use, from `/proc/meminfo` on Linux: memory not available to new processes, so the page cache counts as free, as in `free`; PowerShell `Get-CimInstance` on Windows (`wmic` where PowerShell is blocked). In a container this is the host's memory
+- **CPU Usage:** Percentage of CPU time spent busy, measured over half a second from `/proc/stat` on Linux (time waiting for disk I/O counts as idle, as in `top`); PowerShell `Get-CimInstance` on Windows (`wmic` where PowerShell is blocked), averaged over every processor; load average per core elsewhere. In a container this is the host's CPU
 - **Load Average:** The 1, 5 and 15 minute load averages (`load_avg`) — processes running or waiting, including those waiting for disk I/O on Linux. `null` on Windows
 - **Network I/O:** Bytes received (`rx`) and transmitted (`tx`) since boot, summed over every real interface, with a per-interface breakdown in `interfaces`. Loopback, container bridges (`docker*`, `veth*`, `br-*`), overlay networks and tunnels are left out, since their traffic is either local or already counted on a real interface. So are bonds, VLANs and host bridges (e.g. `bond0`, `eth0.100`, `br0`): their traffic is counted once, on the interfaces they sit on, as `/sys/class/net` records them. In a container this is the container's own interface
 - **Disk I/O:** Read (`reads`) and write (`writes`) operations per second from `iostat`, summed over every whole disk (`sd*`, `vd*`, `xvd*`, `nvme*n*`, `mmcblk*`), with a per-disk breakdown in `devices`. Partitions, RAID (`md*`), LVM (`dm-*`) and loop devices are left out, since their I/O is already counted on the disks beneath them
-- **System Uptime:** Seconds since system boot, from `/proc/uptime` on Linux (read directly, so it works where `shell_exec` is disabled); `wmic` on Windows. In a container this is the host's uptime
+- **System Uptime:** Seconds since system boot, from `/proc/uptime` on Linux (read directly, so it works where `shell_exec` is disabled); PowerShell `Get-CimInstance` on Windows (`wmic` where PowerShell is blocked). In a container this is the host's uptime
 
 ### Application Workload
 
@@ -828,7 +828,7 @@ A: BeaconX gracefully falls back to basic database health checks. Lock counts an
 
 **Q: Why is my CPU usage always 0 on Windows?**
 
-A: The `wmic` command is required. Ensure it's available on your Windows system - it's included by default on most Windows installations.
+A: BeaconX reads CPU, RAM and uptime through PowerShell (`Get-CimInstance`), falling back to `wmic`, which is removed from Windows 11 24H2 and Server 2025. Check that the user running the scheduler can start `powershell.exe` (AppLocker or similar policies can block it) and run `shell_exec`.
 
 **Q: Why are system metrics returning 0 in Docker?**
 

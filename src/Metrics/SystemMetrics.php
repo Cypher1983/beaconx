@@ -9,6 +9,7 @@ use WatchTowerX\BeaconX\Metrics\System\MemInfo;
 use WatchTowerX\BeaconX\Metrics\System\ProcNetDev;
 use WatchTowerX\BeaconX\Metrics\System\ProcStat;
 use WatchTowerX\BeaconX\Metrics\System\ProcUptime;
+use WatchTowerX\BeaconX\Metrics\System\WindowsCim;
 
 /**
  * Host metrics: disk, memory, CPU, network, disk I/O and uptime.
@@ -17,8 +18,18 @@ class SystemMetrics
 {
     use LogsThrottledWarnings;
 
+    /**
+     * Windows RAM, CPU and uptime from one PowerShell call per report; null
+     * off Windows or where PowerShell gives nothing (wmic is the fallback)
+     *
+     * @var array{ram: ?float, cpu: ?float, uptime: ?int}|null
+     */
+    private ?array $windowsCim = null;
+
     public function collect(): array
     {
+        $this->windowsCim = PHP_OS_FAMILY === 'Windows' ? $this->readWindowsCim() : null;
+
         return [
             'disk' => $this->getDiskPercentage(),
             'ram' => $this->getRamPercentage(),
@@ -47,10 +58,25 @@ class SystemMetrics
         }
     }
 
+    /**
+     * RAM, CPU and uptime through CIM (PowerShell), which works where wmic
+     * is removed (Windows 11 24H2, Server 2025)
+     */
+    private function readWindowsCim(): ?array
+    {
+        try {
+            return WindowsCim::read();
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to read Windows metrics through CIM', $e);
+            return null;
+        }
+    }
+
     private function getRamPercentage()
     {
         try {
             if (PHP_OS_FAMILY === 'Windows') {
+                if (isset($this->windowsCim['ram'])) return $this->windowsCim['ram'];
                 $mem = @shell_exec('wmic OS get TotalVisibleMemorySize,FreePhysicalMemory /value');
                 if (!$mem) return 0;
                 preg_match('/TotalVisibleMemorySize=(\d+)/', $mem, $totalMatch);
@@ -75,10 +101,11 @@ class SystemMetrics
     {
         try {
             if (PHP_OS_FAMILY === 'Windows') {
+                if (isset($this->windowsCim['cpu'])) return $this->windowsCim['cpu'];
+                // One LoadPercentage per processor (socket): average them
                 $cpu = @shell_exec('wmic cpu get loadpercentage /value');
-                $matches = [];
-                if ($cpu && preg_match('/LoadPercentage=(\d+)/', $cpu, $matches)) {
-                    return (float) $matches[1];
+                if ($cpu && preg_match_all('/LoadPercentage=(\d+)/', $cpu, $matches)) {
+                    return round(array_sum($matches[1]) / count($matches[1]), 2);
                 }
                 return 0;
             }
@@ -191,12 +218,15 @@ class SystemMetrics
     {
         try {
             if (PHP_OS_FAMILY === 'Windows') {
+                if (isset($this->windowsCim['uptime'])) return $this->windowsCim['uptime'];
                 $output = @shell_exec('wmic os get LastBootUpTime /Value 2>nul');
                 if (!$output) return 0;
-                preg_match('/LastBootUpTime=(\d{14})/', $output, $match);
+                // Local time plus its offset from UTC in minutes, e.g.
+                // 20261201194617.704671+120: read as UTC, then remove the offset
+                preg_match('/LastBootUpTime=(\d{14})\.\d+([+-]\d+)/', $output, $match);
                 if (empty($match[1])) return 0;
-                $boot = \DateTime::createFromFormat('YmdHis', substr($match[1], 0, 14));
-                return $boot ? (int) (time() - $boot->getTimestamp()) : 0;
+                $boot = \DateTime::createFromFormat('YmdHis', $match[1], new \DateTimeZone('UTC'));
+                return $boot ? (int) (time() - ($boot->getTimestamp() - (int) $match[2] * 60)) : 0;
             }
             // Read directly: works where shell_exec is disabled
             $uptime = @file_get_contents('/proc/uptime');
