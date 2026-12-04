@@ -51,6 +51,24 @@ class ProcNetDev
         return $interfaces;
     }
 
+    /**
+     * The interfaces each interface sits on, from the lower_<name> links the
+     * kernel keeps in /sys/class/net/<iface>/: a bond's members, a VLAN's
+     * parent, a bridge's ports. Empty where /sys/class/net cannot be read.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function lowerDevices(string $sysClassNet = '/sys/class/net'): array
+    {
+        $lowerDevices = [];
+
+        foreach (glob(rtrim($sysClassNet, '/') . '/*/lower_*') ?: [] as $link) {
+            $lowerDevices[basename(dirname($link))][] = substr(basename($link), strlen('lower_'));
+        }
+
+        return $lowerDevices;
+    }
+
     private static function isVirtual(string $name): bool
     {
         foreach (self::VIRTUAL_PREFIXES as $prefix) {
