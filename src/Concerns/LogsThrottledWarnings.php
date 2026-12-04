@@ -2,8 +2,7 @@
 
 namespace WatchTowerX\BeaconX\Concerns;
 
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
+use WatchTowerX\BeaconX\Support\ThrottledLog;
 
 trait LogsThrottledWarnings
 {
@@ -14,16 +13,6 @@ trait LogsThrottledWarnings
      */
     protected function warn(string $message, \Throwable $e): void
     {
-        $minutes = (int) config('beacon.log_throttle_minutes', 60);
-
-        try {
-            if ($minutes > 0 && !Cache::add('beaconx:warned:' . md5($message), true, now()->addMinutes($minutes))) {
-                return;
-            }
-        } catch (\Throwable $cacheError) {
-            // Cache unavailable: fall through and log without throttling
-        }
-
-        Log::warning($message, ['error' => $e->getMessage()]);
+        ThrottledLog::log('warning', $message, ['error' => $e->getMessage()]);
     }
 }
