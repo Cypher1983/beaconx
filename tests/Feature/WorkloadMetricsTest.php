@@ -65,3 +65,38 @@ it('reports the configured queue driver', function () {
 
     expect(metric('workload')['queue_driver'])->toBe('redis');
 });
+
+it('counts jobs in the configured tables and connections', function (string $default) {
+    config([
+        'database.connections.central' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
+        'queue.default' => $default,
+        'queue.connections.database' => ['driver' => 'database', 'connection' => 'central', 'table' => 'queued_jobs', 'queue' => 'default'],
+        'queue.failed.database' => 'central',
+        'queue.failed.table' => 'dead_jobs',
+    ]);
+    Schema::connection('central')->create('queued_jobs', function (Blueprint $table) {
+        $table->id();
+        $table->unsignedInteger('created_at');
+    });
+    Schema::connection('central')->create('dead_jobs', function (Blueprint $table) {
+        $table->id();
+    });
+    DB::connection('central')->table('queued_jobs')->insert([
+        ['created_at' => now()->getTimestamp()],
+        ['created_at' => today()->subDay()->getTimestamp()],
+    ]);
+    DB::connection('central')->table('dead_jobs')->insert([['id' => 1], ['id' => 2], ['id' => 3]]);
+
+    // Tables with the default names on the default connection are not the ones in use
+    createQueueTables();
+    queueJob(now()->getTimestamp());
+
+    $workload = metric('workload');
+
+    expect($workload['pending_jobs'])->toBe(2)
+        ->and($workload['processed_today'])->toBe(1)
+        ->and($workload['failed_jobs'])->toBe(3);
+})->with([
+    'database queue' => 'database',
+    'another default queue' => 'redis',
+]);
