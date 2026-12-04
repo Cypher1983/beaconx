@@ -79,7 +79,7 @@ Cross-platform collection with graceful fallbacks:
 - **Uptime**: Linux reads `/proc/uptime` directly (parsed by `Metrics\System\ProcUptime`, which tests call directly; no `shell_exec`); Windows uses CIM (`(Get-Date) - LastBootUpTime` in PowerShell, so no timezone conversion), or `wmic os get LastBootUpTime` with its UTC offset applied
 
 ### Application Workload
-- Queries `failed_jobs`, `jobs` tables with `Schema::hasTable()` checks
+- Queries the jobs and failed jobs tables Laravel's queue is configured to use (`queue.connections.<default or database>.table`/`.connection`, `queue.failed.table`/`.database`), with `hasTable()` checks on those connections
 - Counts pending and processed jobs
 - Reports `queue_driver` (`config('queue.default')`), since the counts only mean something for the database driver
 
@@ -246,7 +246,7 @@ $this->connections->monitorDriver();   // driver of the monitor connection: use 
 $this->connections->appDatabaseName(); // the app's database name: use for schema filters (table_schema = ?)
 ```
 
-Application-table queries (`jobs`, `failed_jobs`, `sessions`, `request_logs`) stay on the application's own connections, never the monitor connection, because a monitoring user may not have access to application tables. Sessions use the table and connection Laravel's session handler uses (`session.table`, `session.connection`); the others use the `DB` facade's default connection.
+Application-table queries (`jobs`, `failed_jobs`, `sessions`, `request_logs`) stay on the application's own connections, never the monitor connection, because a monitoring user may not have access to application tables. Sessions and queue jobs use the tables and connections Laravel itself is configured to use (`session.*`, `queue.connections.*`, `queue.failed.*`); `request_logs` uses the `DB` facade's default connection.
 
 ### Elevated Monitoring Connection
 When `beacon.system_db_connection` is set, every database metric runs on it (not just lock count).
