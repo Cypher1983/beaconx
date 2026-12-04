@@ -122,13 +122,25 @@ class ConnectionActivityMetrics extends MetricGroup
             }
 
             if ($driver === 'pgsql') {
-                $row = $this->connections->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE state = 'active' AND query_start < NOW() - INTERVAL '10 seconds'");
+                // Client sessions only: a replication sender's query started
+                // when replication did, and autovacuum workers run for long
+                $row = $this->connections->monitorDb()->selectOne(
+                    "SELECT COUNT(*) AS cnt FROM pg_stat_activity
+                     WHERE backend_type = 'client backend' AND state = 'active'
+                       AND query_start < NOW() - INTERVAL '10 seconds'"
+                );
                 return $row ? (int) $row->cnt : null;
             }
 
             if ($driver === 'sqlsrv') {
                 try {
-                    $row = $this->connections->monitorDb()->selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_requests WHERE total_elapsed_time > 10000');
+                    // User sessions only: the engine's background tasks (lazy
+                    // writer, checkpoint, log writer) have run since start-up
+                    $row = $this->connections->monitorDb()->selectOne(
+                        'SELECT COUNT(*) AS cnt FROM sys.dm_exec_requests r
+                         JOIN sys.dm_exec_sessions s ON s.session_id = r.session_id
+                         WHERE s.is_user_process = 1 AND r.total_elapsed_time > 10000'
+                    );
                     return $row ? (int) $row->cnt : null;
                 } catch (\Throwable $e) {
                     $msg = $e->getMessage();
@@ -164,13 +176,22 @@ class ConnectionActivityMetrics extends MetricGroup
             }
 
             if ($driver === 'pgsql') {
-                $row = $this->connections->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE wait_event IS NOT NULL AND state = 'active'");
+                // Client sessions only: a replication sender waits for WAL
+                // (WalSenderMain) for as long as it runs
+                $row = $this->connections->monitorDb()->selectOne(
+                    "SELECT COUNT(*) AS cnt FROM pg_stat_activity
+                     WHERE backend_type = 'client backend' AND wait_event IS NOT NULL AND state = 'active'"
+                );
                 return $row ? (int) $row->cnt : null;
             }
 
             if ($driver === 'sqlsrv') {
                 try {
-                    $row = $this->connections->monitorDb()->selectOne('SELECT COUNT(*) AS cnt FROM sys.dm_exec_requests WHERE blocking_session_id > 0');
+                    $row = $this->connections->monitorDb()->selectOne(
+                        'SELECT COUNT(*) AS cnt FROM sys.dm_exec_requests r
+                         JOIN sys.dm_exec_sessions s ON s.session_id = r.session_id
+                         WHERE s.is_user_process = 1 AND r.blocking_session_id > 0'
+                    );
                     return $row ? (int) $row->cnt : null;
                 } catch (\Throwable $e) {
                     return null;

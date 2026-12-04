@@ -680,6 +680,8 @@ Deadlocks, MySQL slow queries and the SQL Server per-second counters are reporte
 #### Query Activity
 - **Long-Running Queries:** Count of queries running longer than 10 seconds
 - **Waiting / Blocked Queries:** Queries blocked waiting on a lock or resource
+
+Both count client sessions only: the server's own background work (MySQL replication and event scheduler threads, PostgreSQL replication senders and autovacuum workers, SQL Server system tasks) runs for as long as the server does and is left out, so an idle server reports `0`.
 - **Slow Queries:** Queries logged as slow since the previous report `[MySQL]` / statements in `pg_stat_statements` averaging over 1 second `[PostgreSQL]`
 - **Full Table Scans:** Cumulative full scans + full joins — proxy for missing indexes `[MySQL]`
 - **Temp Tables to Disk (%):** Percentage of temp tables that spilled to disk — signals `tmp_table_size` pressure `[MySQL]`
