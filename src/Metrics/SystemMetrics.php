@@ -102,10 +102,10 @@ class SystemMetrics
         try {
             if (PHP_OS_FAMILY === 'Windows') {
                 if (isset($this->windowsCim['cpu'])) return $this->windowsCim['cpu'];
+                // One LoadPercentage per processor (socket): average them
                 $cpu = @shell_exec('wmic cpu get loadpercentage /value');
-                $matches = [];
-                if ($cpu && preg_match('/LoadPercentage=(\d+)/', $cpu, $matches)) {
-                    return (float) $matches[1];
+                if ($cpu && preg_match_all('/LoadPercentage=(\d+)/', $cpu, $matches)) {
+                    return round(array_sum($matches[1]) / count($matches[1]), 2);
                 }
                 return 0;
             }
