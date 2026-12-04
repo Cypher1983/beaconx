@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Support\Facades\File;
 use WatchTowerX\BeaconX\Metrics\System\ProcNetDev;
 
 const PROC_NET_DEV = <<<'TXT'
@@ -37,4 +38,24 @@ it('reads the interface of a container', function () {
 it('ignores lines it cannot read', function () {
     expect(ProcNetDev::interfaces(''))->toBe([])
         ->and(ProcNetDev::interfaces("eth0: 1 2 3\n"))->toBe([]);
+});
+
+it('reads the interfaces each interface sits on', function () {
+    $dir = sys_get_temp_dir() . '/beaconx-net-' . uniqid();
+    foreach (['eth0', 'eth1', 'bond0/lower_eth0', 'bond0/lower_eth1', 'eth0.100/lower_eth0'] as $path) {
+        File::ensureDirectoryExists("{$dir}/{$path}");
+    }
+
+    try {
+        expect(ProcNetDev::lowerDevices($dir))->toBe([
+            'bond0' => ['eth0', 'eth1'],
+            'eth0.100' => ['eth0'],
+        ]);
+    } finally {
+        File::deleteDirectory($dir);
+    }
+});
+
+it('reads no stacked interfaces where /sys/class/net is missing', function () {
+    expect(ProcNetDev::lowerDevices(sys_get_temp_dir() . '/beaconx-missing-' . uniqid()))->toBe([]);
 });
