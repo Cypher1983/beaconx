@@ -43,6 +43,33 @@ it('counts database sessions active in the last 30 minutes', function () {
     expect(metric('sessions.active'))->toBe(2);
 });
 
+it('counts database sessions in the configured table and connection', function () {
+    config([
+        'database.connections.central' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
+        'session.driver' => 'database',
+        'session.connection' => 'central',
+        'session.table' => 'user_sessions',
+    ]);
+    Schema::connection('central')->create('user_sessions', function (Blueprint $table) {
+        $table->string('id')->primary();
+        $table->integer('last_activity');
+    });
+    DB::connection('central')->table('user_sessions')->insert([
+        ['id' => 'a', 'last_activity' => now()->subMinutes(5)->timestamp],
+        ['id' => 'b', 'last_activity' => now()->subHour()->timestamp],
+    ]);
+
+    // A sessions table on the default connection is not the one in use
+    Schema::create('sessions', function (Blueprint $table) {
+        $table->string('id')->primary();
+        $table->integer('last_activity');
+    });
+    DB::table('sessions')->insert(['id' => 'x', 'last_activity' => now()->timestamp]);
+    DB::table('sessions')->insert(['id' => 'y', 'last_activity' => now()->timestamp]);
+
+    expect(metric('sessions.active'))->toBe(1);
+});
+
 it('counts recently modified file sessions and skips dotfiles', function () {
     $dir = sys_get_temp_dir() . '/beaconx-sessions-' . uniqid();
     mkdir($dir);
