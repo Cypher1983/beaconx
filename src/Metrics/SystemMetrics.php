@@ -132,11 +132,12 @@ class SystemMetrics
         }
         try {
             // Bytes since boot, summed over every real interface (eth*, ens*,
-            // eno*, bond*, wlan*, ...); loopback and virtual ones are left out
+            // eno*, wlan*, ...); loopback and virtual ones are left out, and
+            // so are bonds, VLANs and bridges, counted on what they sit on
             $netDev = @file_get_contents('/proc/net/dev');
             if ($netDev === false) return $default;
 
-            $interfaces = ProcNetDev::interfaces($netDev);
+            $interfaces = ProcNetDev::interfaces($netDev, ProcNetDev::lowerDevices());
 
             return [
                 'rx' => array_sum(array_column($interfaces, 'rx')),
