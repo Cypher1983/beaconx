@@ -59,3 +59,33 @@ it('reads the interfaces each interface sits on', function () {
 it('reads no stacked interfaces where /sys/class/net is missing', function () {
     expect(ProcNetDev::lowerDevices(sys_get_temp_dir() . '/beaconx-missing-' . uniqid()))->toBe([]);
 });
+
+it('counts stacked interfaces once, on the interfaces they sit on', function () {
+    $netDev = <<<'TXT'
+  eth0: 1000 1 0 0 0 0 0 0 100 1 0 0 0 0 0 0
+  eth1: 2000 1 0 0 0 0 0 0 200 1 0 0 0 0 0 0
+ bond0: 3000 1 0 0 0 0 0 0 300 1 0 0 0 0 0 0
+bond0.100: 500 1 0 0 0 0 0 0 50 1 0 0 0 0 0 0
+  eth2: 4000 1 0 0 0 0 0 0 400 1 0 0 0 0 0 0
+eth2.200: 700 1 0 0 0 0 0 0 70 1 0 0 0 0 0 0
+   br0: 4000 1 0 0 0 0 0 0 400 1 0 0 0 0 0 0
+TXT;
+
+    expect(ProcNetDev::interfaces($netDev, [
+        'bond0' => ['eth0', 'eth1'],
+        'bond0.100' => ['bond0'],
+        'eth2.200' => ['eth2'],
+        'br0' => ['eth2'],
+    ]))->toBe([
+        'eth0' => ['rx' => 1000, 'tx' => 100],
+        'eth1' => ['rx' => 2000, 'tx' => 200],
+        'eth2' => ['rx' => 4000, 'tx' => 400],
+    ]);
+});
+
+it('keeps an interface stacked only on virtual ones', function () {
+    $netDev = "lxcbr0: 900 1 0 0 0 0 0 0 90 1 0 0 0 0 0 0\nveth1a2b: 900 1 0 0 0 0 0 0 90 1 0 0 0 0 0 0\n";
+
+    expect(ProcNetDev::interfaces($netDev, ['lxcbr0' => ['veth1a2b']]))
+        ->toBe(['lxcbr0' => ['rx' => 900, 'tx' => 90]]);
+});
