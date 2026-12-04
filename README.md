@@ -124,7 +124,7 @@ These settings have sensible defaults and rarely need changing:
 | Variable | Default | Purpose |
 |---|---|---|
 | `WATCHTOWER_DB_TIMEOUT` | `5` | Seconds BeaconX waits to connect to the database and for each monitoring query. BeaconX opens its own copy of the connection with these timeouts (one extra connection per run, two if `DB_MONITOR_CONNECTION` is set), so your application's connections are unaffected. |
-| `WATCHTOWER_LOG_THROTTLE` | `60` | Minutes before the same BeaconX warning is logged again, so a metric that fails every run (e.g. missing privileges) does not flood your log. `0` logs every time. Uses your application cache (no throttling with the `array` driver). |
+| `WATCHTOWER_LOG_THROTTLE` | `60` | Minutes before the same BeaconX warning or error is logged again, so a metric that fails every run (e.g. missing privileges) or a hub that is down does not flood your log. `0` logs every time. Uses your application cache (no throttling with the `array` driver). |
 | `WATCHTOWER_HEAVY_METRICS_TTL` | `15` | Minutes to cache metrics that scan the whole schema: database size, largest tables, table fragmentation, tables without a primary key, unused indexes and SQL Server fragmented indexes. `0` disables caching. |
 | `WATCHTOWER_RETRIES` | `2` | Times `beacon:transmit` tries again when the hub cannot be reached or answers with a server error (5xx) or 429, waiting 1 second, then 2, and so on. Other responses, such as 401 or 422, are not retried. `0` sends once. Each attempt has a 10-second timeout, so a hub that never answers holds the command for about 33 seconds with the default. |
 | `WATCHTOWER_DISK_PATH` | the application directory | A path on the disk reported as `system.disk`. By default BeaconX measures the disk your application lives on, which in a container is its mounted volume rather than the container's own filesystem. Point it elsewhere to watch another disk, e.g. where uploads are stored. |
@@ -890,7 +890,7 @@ A: Make sure both `WATCHTOWER_HUB_URL` and `WATCHTOWER_API_TOKEN` are set in you
 
 **Q: Connection to the WatchTowerX hub is failing**
 
-A: Check:
+A: The scheduler discards the command's output, so BeaconX also logs each failed transmission to your application log (e.g. `storage/logs/laravel.log`): `BeaconX: Hub rejected the signal (HTTP 401)` with the hub's response, `BeaconX: Failed to transmit signal` with the error, or `BeaconX: Hub URL or token not configured`. Each is logged at most once per `WATCHTOWER_LOG_THROTTLE` minutes. Run `php artisan beacon:transmit` by hand to see the result immediately. Then check:
 
 1. Hub URL is correct and reachable
 2. API token is valid
