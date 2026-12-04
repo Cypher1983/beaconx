@@ -4,6 +4,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use WatchTowerX\BeaconX\Beacon;
 
@@ -123,4 +124,54 @@ it('sends once when retries are disabled', function () {
     $this->artisan('beacon:transmit')->assertFailed();
 
     Http::assertSentCount(1);
+});
+
+it('logs a rejected signal with the status and response', function () {
+    Log::spy();
+    Http::fake(['*' => Http::response('invalid token', 401)]);
+
+    $this->artisan('beacon:transmit')->assertFailed();
+
+    Log::shouldHaveReceived('error')->once()
+        ->with('BeaconX: Hub rejected the signal (HTTP 401)', ['response' => 'invalid token']);
+});
+
+it('logs a request that throws', function () {
+    Log::spy();
+    Http::fake(fn () => throw new RuntimeException('connection refused'));
+
+    $this->artisan('beacon:transmit')->assertFailed();
+
+    Log::shouldHaveReceived('error')->once()
+        ->with('BeaconX: Failed to transmit signal', ['error' => 'connection refused']);
+});
+
+it('logs a missing hub URL or token', function () {
+    Log::spy();
+    config(['beacon.token' => null]);
+
+    $this->artisan('beacon:transmit')->assertFailed();
+
+    Log::shouldHaveReceived('warning')->once()->with('BeaconX: Hub URL or token not configured', []);
+});
+
+it('logs a repeated failure once per throttle window', function () {
+    Log::spy();
+    Http::fake(['*' => Http::response('invalid token', 401)]);
+
+    $this->artisan('beacon:transmit')->assertFailed();
+    $this->artisan('beacon:transmit')->assertFailed();
+    $this->artisan('beacon:transmit')->assertFailed();
+
+    Log::shouldHaveReceived('error')->once();
+});
+
+it('logs nothing when the signal is received', function () {
+    Log::spy();
+    Http::fake(['*' => Http::response('ok', 200)]);
+
+    $this->artisan('beacon:transmit')->assertSuccessful();
+
+    Log::shouldNotHaveReceived('error');
+    Log::shouldNotHaveReceived('warning');
 });
