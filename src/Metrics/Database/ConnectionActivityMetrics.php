@@ -122,7 +122,13 @@ class ConnectionActivityMetrics extends MetricGroup
             }
 
             if ($driver === 'pgsql') {
-                $row = $this->connections->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE state = 'active' AND query_start < NOW() - INTERVAL '10 seconds'");
+                // Client sessions only: a replication sender's query started
+                // when replication did, and autovacuum workers run for long
+                $row = $this->connections->monitorDb()->selectOne(
+                    "SELECT COUNT(*) AS cnt FROM pg_stat_activity
+                     WHERE backend_type = 'client backend' AND state = 'active'
+                       AND query_start < NOW() - INTERVAL '10 seconds'"
+                );
                 return $row ? (int) $row->cnt : null;
             }
 
@@ -164,7 +170,12 @@ class ConnectionActivityMetrics extends MetricGroup
             }
 
             if ($driver === 'pgsql') {
-                $row = $this->connections->monitorDb()->selectOne("SELECT COUNT(*) AS cnt FROM pg_stat_activity WHERE wait_event IS NOT NULL AND state = 'active'");
+                // Client sessions only: a replication sender waits for WAL
+                // (WalSenderMain) for as long as it runs
+                $row = $this->connections->monitorDb()->selectOne(
+                    "SELECT COUNT(*) AS cnt FROM pg_stat_activity
+                     WHERE backend_type = 'client backend' AND wait_event IS NOT NULL AND state = 'active'"
+                );
                 return $row ? (int) $row->cnt : null;
             }
 
