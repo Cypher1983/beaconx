@@ -47,3 +47,12 @@ it('counts idle connections, not only busy ones', function () {
 
     expect($db['connections_active'])->toBeGreaterThanOrEqual(2);
 });
+
+it('counts no server background work as long-running or waiting', function () {
+    // An idle server: only client sessions count, so nothing is running long
+    // or waiting, however long the server's own background tasks have run
+    [$db] = collectDatabaseWithWarnings();
+
+    expect($db['long_running_queries'])->toBe(0)
+        ->and($db['waiting_queries'])->toBe(0);
+});
