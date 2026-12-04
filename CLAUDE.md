@@ -246,7 +246,7 @@ $this->connections->monitorDriver();   // driver of the monitor connection: use 
 $this->connections->appDatabaseName(); // the app's database name: use for schema filters (table_schema = ?)
 ```
 
-Application-table queries (`jobs`, `failed_jobs`, `sessions`, `request_logs`) stay on the `DB` facade's default connection, because a monitoring user may not have access to application tables.
+Application-table queries (`jobs`, `failed_jobs`, `sessions`, `request_logs`) stay on the application's own connections, never the monitor connection, because a monitoring user may not have access to application tables. Sessions use the table and connection Laravel's session handler uses (`session.table`, `session.connection`); the others use the `DB` facade's default connection.
 
 ### Elevated Monitoring Connection
 When `beacon.system_db_connection` is set, every database metric runs on it (not just lock count).
