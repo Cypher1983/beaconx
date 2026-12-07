@@ -775,7 +775,7 @@ composer install
 composer test
 ```
 
-`tests/Feature/PayloadShapeTest.php` pins the payload the WatchTowerX hub consumes. New keys may be added, but if that test fails because an existing key was renamed, removed or changed type, the change will break the hub. GitHub Actions runs the suite on PHP 8.1–8.4 against Laravel 10–13.
+`tests/Feature/PayloadShapeTest.php` pins the payload the WatchTowerX hub consumes. New keys may be added, but if that test fails because an existing key was renamed, removed or changed type, the change will break the hub. GitHub Actions runs the suite on PHP 8.1–8.5 against Laravel 10–13.
 
 The MySQL, MariaDB, PostgreSQL and SQL Server metrics are covered by a separate `Integration` suite, which runs against a real database server and is skipped unless `DB_INTEGRATION_DRIVER` is set. It creates two small `beaconx_*` tables in the database you point it at, so use a disposable one:
 
