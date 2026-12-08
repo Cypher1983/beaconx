@@ -12,7 +12,7 @@ it('merges the default beacon config', function () {
         ->and(config('beacon.query_timeout'))->toBe(5)
         ->and(config('beacon.log_throttle_minutes'))->toBe(60)
         ->and(config('beacon.heavy_metrics_ttl'))->toBe(15)
-        ->and(config('beacon.verify_ssl'))->toBeFalse();
+        ->and(config('beacon.verify_ssl'))->toBeTrue();
 });
 
 it('registers the beacon:transmit command', function () {
