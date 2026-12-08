@@ -57,6 +57,33 @@ it('accepts an https scheme in any case', function () {
     $this->artisan('beacon:transmit')->assertSuccessful();
 });
 
+it('verifies the hub certificate by default', function () {
+    $options = null;
+    Http::fake(function (Request $request, array $requestOptions) use (&$options) {
+        $options = $requestOptions;
+
+        return Http::response('ok', 200);
+    });
+
+    $this->artisan('beacon:transmit')->assertSuccessful();
+
+    expect($options['verify'] ?? true)->not->toBeFalse();
+});
+
+it('skips certificate verification when turned off', function () {
+    $options = null;
+    Http::fake(function (Request $request, array $requestOptions) use (&$options) {
+        $options = $requestOptions;
+
+        return Http::response('ok', 200);
+    });
+    config(['beacon.verify_ssl' => false]);
+
+    $this->artisan('beacon:transmit')->assertSuccessful();
+
+    expect($options['verify'])->toBeFalse();
+});
+
 it('posts the payload with the token and user agent', function () {
     Http::fake(['*' => Http::response('ok', 200)]);
 

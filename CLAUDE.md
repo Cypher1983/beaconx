@@ -58,7 +58,7 @@ Each metric method is wrapped in try/catch and returns a safe default (0, null, 
 `config/beacon.php` provides these settings:
 - `hub_url` - WatchTowerX hub endpoint (from `WATCHTOWER_HUB_URL` env var)
 - `token` - API token (from `WATCHTOWER_API_TOKEN` env var)
-- `verify_ssl` - Verify the hub's TLS certificate (from `WATCHTOWER_VERIFY_SSL` env var, default `false` for self-signed hubs)
+- `verify_ssl` - Verify the hub's TLS certificate (from `WATCHTOWER_VERIFY_SSL` env var, default `true`; `false` for self-signed hubs)
 - `allow_insecure_hub` - Transmit to a hub URL that is not `https://` (from `WATCHTOWER_ALLOW_INSECURE_HUB` env var, default `false`)
 - `system_db_connection` - Optional alternate DB connection for elevated monitoring user (from `DB_MONITOR_CONNECTION` env var)
 - `query_timeout` - Connect and per-query timeout in seconds for BeaconX's own DB connections (from `WATCHTOWER_DB_TIMEOUT`, default 5)
@@ -295,7 +295,7 @@ From `src/Commands/TransmitMetrics.php`:
 - Header: `User-Agent: BeaconX/{Beacon::version() ?? 'unknown'}`
 - Body: JSON from `$beacon->emit()`
 - Refuses a hub URL whose scheme is not `https` (case-insensitive) unless `beacon.allow_insecure_hub` is true, before `emit()` runs: `error` on the console, `warning` (`Hub URL is not https`, scheme in context) in the log
-- SSL verification skipped via `->withoutVerifying()` unless `beacon.verify_ssl` is true
+- Verifies the hub's certificate; skipped via `->withoutVerifying()` only when `beacon.verify_ssl` is false
 - 10-second timeout
 - Never follows redirects (`->withoutRedirecting()`): Guzzle strips only `Authorization` and `Cookie` on a cross-host redirect, so it would forward `X-Beacon-Token`, even to `http://`. A 3xx is a non-2xx response, so it fails and is not retried
 - Retries `beacon.retries` times (1s, 2s, ... apart) on `ConnectionException`, 5xx and 429; never on other 4xx. `emit()` runs once, before the first attempt. Tests use `Sleep::fake()`
@@ -321,7 +321,7 @@ When modifying core functionality, ensure README FAQ and troubleshooting remain 
 ## Security Considerations
 
 ### Data Transmission
-- HTTPS only (SSL verification skipped by default for self-signed hubs; enable with `WATCHTOWER_VERIFY_SSL=true`)
+- HTTPS only (`http://` hub URLs refused unless `WATCHTOWER_ALLOW_INSECURE_HUB=true`); hub certificate verified unless `WATCHTOWER_VERIFY_SSL=false` (self-signed hubs); redirects never followed
 - Token-based auth via X-Beacon-Token header
 - No sensitive environment variables transmitted
 
