@@ -18,14 +18,15 @@ return [
     | Hub SSL Certificate Verification
     |--------------------------------------------------------------------------
     |
-    | When true, the hub's TLS certificate is verified when transmitting.
-    | Defaults to false for backwards compatibility with hubs that use
-    | self-signed certificates. Enable this in production so the API
-    | token cannot be intercepted by a man-in-the-middle.
+    | When true (the default), the hub's TLS certificate is verified when
+    | transmitting, so the API token cannot be intercepted by a
+    | man-in-the-middle. Give the hub a trusted certificate (e.g. a free one
+    | from Let's Encrypt) rather than turning this off. Set it to false only
+    | for a hub with a self-signed certificate on a network you trust.
     |
     */
 
-    'verify_ssl' => env('WATCHTOWER_VERIFY_SSL', false),
+    'verify_ssl' => env('WATCHTOWER_VERIFY_SSL', true),
 
     /*
     |--------------------------------------------------------------------------
