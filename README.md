@@ -111,11 +111,11 @@ Add the following keys to your .env file. You can generate the API_TOKEN within 
 WATCHTOWER_HUB_URL=https://your-watchtower-hub.com/api/v1/report
 WATCHTOWER_API_TOKEN=your_unique_site_token
 
-# Optional: verify the hub's SSL certificate (default: false)
-WATCHTOWER_VERIFY_SSL=true
+# Optional: skip checking the hub's SSL certificate (default: true, verified)
+# WATCHTOWER_VERIFY_SSL=false
 ```
 
-`WATCHTOWER_VERIFY_SSL` defaults to `false` so hubs using self-signed certificates keep working. Set it to `true` in production when the hub has a valid certificate, so the API token cannot be intercepted.
+BeaconX verifies the hub's SSL certificate, so the API token cannot be intercepted. Give your hub a trusted certificate; [Let's Encrypt](https://letsencrypt.org) issues them for free. Set `WATCHTOWER_VERIFY_SSL=false` only for a hub with a self-signed certificate on a network you trust.
 
 ### Optional Tuning
 
@@ -389,17 +389,20 @@ For full system monitoring capabilities, ensure your Docker image includes the n
 ```dockerfile
 FROM php:8.1-fpm
 
-# Install system monitoring utilities
+# Install system monitoring utilities, and the CA certificates used to verify the hub
 RUN apt-get update && apt-get install -y \
     sysstat \
+    ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 ```
 
 Or for Alpine-based images:
 
 ```dockerfile
-RUN apk add --no-cache sysstat
+RUN apk add --no-cache sysstat ca-certificates
 ```
+
+The official `php` images already include `ca-certificates`; images built from a bare base need it, or transmission fails with a certificate error even when the hub's certificate is valid.
 
 ### 📊 **Docker Metrics Status**
 
@@ -757,7 +760,7 @@ Both count client sessions only: the server's own background work (MySQL replica
 
 ## Security
 
-Data is transmitted over HTTPS and authenticated via a secure X-Beacon-Token header. No sensitive environment variables (like .env contents) are ever transmitted. All metrics are designed to be safe for external monitoring without exposing confidential information.
+Data is transmitted over HTTPS, with the hub's certificate verified and redirects never followed, and authenticated via a secure X-Beacon-Token header. No sensitive environment variables (like .env contents) are ever transmitted. All metrics are designed to be safe for external monitoring without exposing confidential information.
 
 ## Error Handling
 
@@ -811,7 +814,7 @@ A: No, it's optional. The package works without it and will return 0 for lock co
 
 **Q: Can I use BeaconX with HTTP instead of HTTPS?**
 
-A: Only if you opt in. BeaconX refuses to transmit to an `http://` hub URL, because the API token would be sent in cleartext; set `WATCHTOWER_ALLOW_INSECURE_HUB=true` for a hub reached over a trusted network (e.g. a private network or `localhost`). By default BeaconX skips SSL certificate verification so self-signed hub certificates work; set `WATCHTOWER_VERIFY_SSL=true` to enforce verification in production.
+A: Only if you opt in. BeaconX refuses to transmit to an `http://` hub URL, because the API token would be sent in cleartext; set `WATCHTOWER_ALLOW_INSECURE_HUB=true` for a hub reached over a trusted network (e.g. a private network or `localhost`). The hub's SSL certificate is verified by default; set `WATCHTOWER_VERIFY_SSL=false` only for a self-signed certificate on a network you trust.
 
 ### Configuration
 
@@ -924,11 +927,13 @@ php artisan beacon:transmit --verbose
 
 **Q: Certificate SSL errors when transmitting**
 
-A: SSL verification is skipped unless `WATCHTOWER_VERIFY_SSL=true`. If verification is enabled and the hub uses a self-signed certificate, either install a valid certificate or set it back to `false`. If you're still getting errors, check if:
+A: BeaconX verifies the hub's certificate unless `WATCHTOWER_VERIFY_SSL=false`. The error is logged as `BeaconX: Failed to transmit signal`. Check:
 
-1. HTTPS connectivity works from your server
-2. Certificate chain is complete
-3. System time is correct (SSL validation depends on this)
+1. **The hub has a trusted certificate.** A self-signed certificate fails verification; get a free one from [Let's Encrypt](https://letsencrypt.org), or set `WATCHTOWER_VERIFY_SSL=false` if the hub is only reachable over a network you trust
+2. **The certificate has not expired.** Let's Encrypt certificates last 90 days; if the hub's automatic renewal stopped, transmissions start failing
+3. **PHP can find the CA certificates** ("unable to get local issuer certificate" with a valid certificate). On Windows, PHP often has none configured: download [`cacert.pem`](https://curl.se/docs/caextract.html) and set `curl.cainfo` and `openssl.cafile` to it in `php.ini`. In Docker, install the `ca-certificates` package
+4. **The certificate chain is complete** (the hub serves its intermediate certificates)
+5. **System time is correct** (SSL validation depends on this)
 
 ### Performance & Optimization
 
