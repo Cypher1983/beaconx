@@ -54,7 +54,7 @@ That's it! BeaconX is now monitoring your application.
 
 ### 1. Requirements
 
-- PHP 8.1+ (PHP 7.3+ for BeaconX 7.x, see compatibility table below)
+- PHP 8.1+ (PHP 7.3 or 7.4 with Laravel 8: BeaconX 7.x, see below)
 - Laravel 10.x, 11.x, 12.x, or 13.x
 
 ### 2. Add Repository to Composer
@@ -84,14 +84,16 @@ If you need to pin a specific version (e.g. to stay on an older Laravel release)
 
 | Laravel Version | BeaconX Version | Install Command |
 |---|---|---|
-| 13.x | ^8.4 | `composer require watchtowerx/beaconx:^8.4` |
-| 12.x | ^8.2 | `composer require watchtowerx/beaconx:^8.2` |
-| 11.x | ^7.0 or ^8.2 | `composer require watchtowerx/beaconx:^8.2` |
-| 10.x | ^7.0 or ^8.2 | `composer require watchtowerx/beaconx:^8.2` |
-| 9.x | ^7.0 | `composer require watchtowerx/beaconx:^7.0` |
-| 8.x | ^7.0 | `composer require watchtowerx/beaconx:^7.0` |
+| 13.x | ^9.0 | `composer require watchtowerx/beaconx:^9.0` |
+| 12.x | ^9.0 | `composer require watchtowerx/beaconx:^9.0` |
+| 11.x | ^9.0 | `composer require watchtowerx/beaconx:^9.0` |
+| 10.x | ^9.0 | `composer require watchtowerx/beaconx:^9.0` |
+| 9.x | not supported | |
+| 8.x (PHP 7.3 or 7.4) | ^7.0 | `composer require watchtowerx/beaconx:^7.0` |
 
-> BeaconX 8.x requires PHP 8.1+. BeaconX 7.x supports PHP 7.3+ for older Laravel 8/9 apps.
+> BeaconX 9.x requires PHP 8.1+. Upgrading from 8.x? Read the [9.0.0 release notes](https://github.com/Cypher1983/beaconx/releases/tag/v9.0.0) first: it refuses `http://` hub URLs and verifies the hub's certificate by default.
+>
+> BeaconX 7.x is for Laravel 8 apps on PHP 7.3 or 7.4, and receives security fixes only (7.0.1 stops the API token from being forwarded on a redirect). It cannot be installed on PHP 8, and so not on Laravel 9 or later.
 
 ### 4. Publish Configuration
 
