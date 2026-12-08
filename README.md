@@ -127,6 +127,7 @@ These settings have sensible defaults and rarely need changing:
 | `WATCHTOWER_LOG_THROTTLE` | `60` | Minutes before the same BeaconX warning or error is logged again, so a metric that fails every run (e.g. missing privileges) or a hub that is down does not flood your log. `0` logs every time. Uses your application cache (no throttling with the `array` driver). |
 | `WATCHTOWER_HEAVY_METRICS_TTL` | `15` | Minutes to cache metrics that scan the whole schema: database size, largest tables, table fragmentation, tables without a primary key, unused indexes and SQL Server fragmented indexes. `0` disables caching. |
 | `WATCHTOWER_RETRIES` | `2` | Times `beacon:transmit` tries again when the hub cannot be reached or answers with a server error (5xx) or 429, waiting 1 second, then 2, and so on. Other responses, such as 401 or 422, are not retried. `0` sends once. Each attempt has a 10-second timeout, so a hub that never answers holds the command for about 33 seconds with the default. |
+| `WATCHTOWER_ALLOW_INSECURE_HUB` | `false` | BeaconX refuses to transmit to a hub URL that does not start with `https://`, because the API token would travel in cleartext. Set to `true` only for a hub reached over a trusted network. |
 | `WATCHTOWER_DISK_PATH` | the application directory | A path on the disk reported as `system.disk`. By default BeaconX measures the disk your application lives on, which in a container is its mounted volume rather than the container's own filesystem. Point it elsewhere to watch another disk, e.g. where uploads are stored. |
 
 ### Elevated Database Credentials (Optional but Recommended)
@@ -810,7 +811,7 @@ A: No, it's optional. The package works without it and will return 0 for lock co
 
 **Q: Can I use BeaconX with HTTP instead of HTTPS?**
 
-A: While possible, HTTPS is strongly recommended for security. By default BeaconX skips SSL certificate verification so self-signed hub certificates work; set `WATCHTOWER_VERIFY_SSL=true` to enforce verification in production.
+A: Only if you opt in. BeaconX refuses to transmit to an `http://` hub URL, because the API token would be sent in cleartext; set `WATCHTOWER_ALLOW_INSECURE_HUB=true` for a hub reached over a trusted network (e.g. a private network or `localhost`). By default BeaconX skips SSL certificate verification so self-signed hub certificates work; set `WATCHTOWER_VERIFY_SSL=true` to enforce verification in production.
 
 ### Configuration
 
@@ -889,6 +890,10 @@ A: Both MySQL's `Slow_queries` and PostgreSQL's `pg_stat_statements` expose cumu
 **Q: I see "Hub URL or Token not found in .env"**
 
 A: Make sure both `WATCHTOWER_HUB_URL` and `WATCHTOWER_API_TOKEN` are set in your `.env` file, and run `php artisan config:cache` if using configuration caching.
+
+**Q: I see "The hub URL must start with https://"**
+
+A: `WATCHTOWER_HUB_URL` starts with `http://`, so the API token would be sent in cleartext. Use the hub's `https://` address, or set `WATCHTOWER_ALLOW_INSECURE_HUB=true` if the hub is only reachable over a trusted network. This is also logged as `BeaconX: Hub URL is not https`.
 
 **Q: Connection to the WatchTowerX hub is failing**
 
