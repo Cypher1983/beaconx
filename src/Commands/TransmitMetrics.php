@@ -37,6 +37,9 @@ class TransmitMetrics extends Command
             $request = Http::withHeaders(['X-Beacon-Token' => $token])
                 ->withUserAgent('BeaconX/' . (Beacon::version() ?? 'unknown'))
                 ->timeout(10)
+                // Never follow a redirect: Guzzle would forward the custom token
+                // header to whichever host it names, even over plain HTTP
+                ->withoutRedirecting()
                 // Try again (after 1s, 2s, ...) when the hub is unreachable or
                 // overloaded; other errors would only fail the same way again
                 ->retry(
