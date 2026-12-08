@@ -38,6 +38,8 @@ WATCHTOWER_HUB_URL=https://your-watchtower-hub.com/api/v1/report
 WATCHTOWER_API_TOKEN=your_unique_site_token
 ```
 
+Set `WATCHTOWER_HUB_URL` to the hub's final address. BeaconX never follows redirects, so the API token is never sent to another host: if the URL redirects (e.g. `http://` to `https://`, or an old domain), `beacon:transmit` fails with `Signal lost. Status: 30x`.
+
 ## Usage
 
 ### Manual Transmission
@@ -156,7 +158,7 @@ BeaconX automatically gathers and transmits comprehensive health metrics across 
 
 ## Security
 
-Data is transmitted over HTTPS and authenticated via a secure X-Beacon-Token header. No sensitive environment variables (like .env contents) are ever transmitted. All metrics are designed to be safe for external monitoring without exposing confidential information.
+Data is transmitted over HTTPS and authenticated via a secure X-Beacon-Token header, which is never forwarded on a redirect. No sensitive environment variables (like .env contents) are ever transmitted. All metrics are designed to be safe for external monitoring without exposing confidential information.
 
 ## Error Handling
 
