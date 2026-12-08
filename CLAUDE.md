@@ -59,6 +59,7 @@ Each metric method is wrapped in try/catch and returns a safe default (0, null, 
 - `hub_url` - WatchTowerX hub endpoint (from `WATCHTOWER_HUB_URL` env var)
 - `token` - API token (from `WATCHTOWER_API_TOKEN` env var)
 - `verify_ssl` - Verify the hub's TLS certificate (from `WATCHTOWER_VERIFY_SSL` env var, default `false` for self-signed hubs)
+- `allow_insecure_hub` - Transmit to a hub URL that is not `https://` (from `WATCHTOWER_ALLOW_INSECURE_HUB` env var, default `false`)
 - `system_db_connection` - Optional alternate DB connection for elevated monitoring user (from `DB_MONITOR_CONNECTION` env var)
 - `query_timeout` - Connect and per-query timeout in seconds for BeaconX's own DB connections (from `WATCHTOWER_DB_TIMEOUT`, default 5)
 - `log_throttle_minutes` - Minutes before the same warning or transmit error is logged again (from `WATCHTOWER_LOG_THROTTLE`, default 60; 0 disables)
@@ -293,11 +294,12 @@ From `src/Commands/TransmitMetrics.php`:
 - Header: `X-Beacon-Token: {config(''beacon.token'')}`
 - Header: `User-Agent: BeaconX/{Beacon::version() ?? 'unknown'}`
 - Body: JSON from `$beacon->emit()`
+- Refuses a hub URL whose scheme is not `https` (case-insensitive) unless `beacon.allow_insecure_hub` is true, before `emit()` runs: `error` on the console, `warning` (`Hub URL is not https`, scheme in context) in the log
 - SSL verification skipped via `->withoutVerifying()` unless `beacon.verify_ssl` is true
 - 10-second timeout
 - Retries `beacon.retries` times (1s, 2s, ... apart) on `ConnectionException`, 5xx and 429; never on other 4xx. `emit()` runs once, before the first attempt. Tests use `Sleep::fake()`
-- Logs each failure to the application log through `ThrottledLog` (the scheduler discards console output): `error` for a non-2xx response (`Hub rejected the signal (HTTP <status>)`, response in context) or a `\Throwable` (`Failed to transmit signal`), `warning` for missing config
-- Returns `Command::FAILURE` on missing config, non-2xx response or any `\Throwable`; `Command::SUCCESS` otherwise
+- Logs each failure to the application log through `ThrottledLog` (the scheduler discards console output): `error` for a non-2xx response (`Hub rejected the signal (HTTP <status>)`, response in context) or a `\Throwable` (`Failed to transmit signal`), `warning` for missing config or a non-https hub URL
+- Returns `Command::FAILURE` on missing config, a non-https hub URL, non-2xx response or any `\Throwable`; `Command::SUCCESS` otherwise
 - `--dry-run` prints the payload as JSON and sends nothing (no hub URL or token needed)
 
 ### Payload Compatibility
