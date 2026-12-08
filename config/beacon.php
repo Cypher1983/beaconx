@@ -29,6 +29,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Insecure Hub URL
+    |--------------------------------------------------------------------------
+    |
+    | BeaconX refuses to transmit when the hub URL does not start with
+    | https://, because the API token would be sent in cleartext. Set this
+    | to true only for a hub you reach over a trusted network.
+    |
+    */
+
+    'allow_insecure_hub' => (bool) env('WATCHTOWER_ALLOW_INSECURE_HUB', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Elevated Database Connection (Optional)
     |--------------------------------------------------------------------------
     |

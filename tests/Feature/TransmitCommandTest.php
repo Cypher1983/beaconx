@@ -28,6 +28,35 @@ it('fails when the hub URL or token is missing', function (string $key) {
     Http::assertNothingSent();
 })->with(['hub_url', 'token']);
 
+it('refuses to send the token to a hub that is not https', function () {
+    Log::spy();
+    Http::fake();
+    config(['beacon.hub_url' => 'http://hub.test/api/beacon']);
+
+    $this->artisan('beacon:transmit')
+        ->expectsOutputToContain('must start with https://')
+        ->assertFailed();
+
+    Http::assertNothingSent();
+    Log::shouldHaveReceived('warning')->once()->with('BeaconX: Hub URL is not https', ['scheme' => 'http']);
+});
+
+it('sends to a hub that is not https when explicitly allowed', function () {
+    Http::fake(['*' => Http::response('ok', 200)]);
+    config(['beacon.hub_url' => 'http://hub.test/api/beacon', 'beacon.allow_insecure_hub' => true]);
+
+    $this->artisan('beacon:transmit')->assertSuccessful();
+
+    Http::assertSent(fn (Request $request) => $request->url() === 'http://hub.test/api/beacon');
+});
+
+it('accepts an https scheme in any case', function () {
+    Http::fake(['*' => Http::response('ok', 200)]);
+    config(['beacon.hub_url' => 'HTTPS://hub.test/api/beacon']);
+
+    $this->artisan('beacon:transmit')->assertSuccessful();
+});
+
 it('posts the payload with the token and user agent', function () {
     Http::fake(['*' => Http::response('ok', 200)]);
 

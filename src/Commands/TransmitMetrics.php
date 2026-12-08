@@ -33,6 +33,14 @@ class TransmitMetrics extends Command
             return self::FAILURE;
         }
 
+        // Never send the token in cleartext unless explicitly allowed
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        if ($scheme !== 'https' && !config('beacon.allow_insecure_hub')) {
+            $this->error('BeaconX: The hub URL must start with https:// (or set WATCHTOWER_ALLOW_INSECURE_HUB=true)');
+            ThrottledLog::log('warning', 'BeaconX: Hub URL is not https', ['scheme' => $scheme]);
+            return self::FAILURE;
+        }
+
         try {
             $request = Http::withHeaders(['X-Beacon-Token' => $token])
                 ->withUserAgent('BeaconX/' . (Beacon::version() ?? 'unknown'))
