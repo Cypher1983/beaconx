@@ -295,6 +295,7 @@ From `src/Commands/TransmitMetrics.php`:
 - Body: JSON from `$beacon->emit()`
 - SSL verification skipped via `->withoutVerifying()` unless `beacon.verify_ssl` is true
 - 10-second timeout
+- Never follows redirects (`->withoutRedirecting()`): Guzzle strips only `Authorization` and `Cookie` on a cross-host redirect, so it would forward `X-Beacon-Token`, even to `http://`. A 3xx is a non-2xx response, so it fails and is not retried
 - Retries `beacon.retries` times (1s, 2s, ... apart) on `ConnectionException`, 5xx and 429; never on other 4xx. `emit()` runs once, before the first attempt. Tests use `Sleep::fake()`
 - Logs each failure to the application log through `ThrottledLog` (the scheduler discards console output): `error` for a non-2xx response (`Hub rejected the signal (HTTP <status>)`, response in context) or a `\Throwable` (`Failed to transmit signal`), `warning` for missing config
 - Returns `Command::FAILURE` on missing config, non-2xx response or any `\Throwable`; `Command::SUCCESS` otherwise

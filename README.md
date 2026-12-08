@@ -899,6 +899,10 @@ A: The scheduler discards the command's output, so BeaconX also logs each failed
 3. Your firewall allows outgoing HTTPS connections
 4. The hub server is running and responding
 
+**Q: The hub rejected the signal with HTTP 301, 302, 307 or 308**
+
+A: BeaconX never follows redirects, so the API token is never sent to a host other than the one you configured. A 3xx means `WATCHTOWER_HUB_URL` is not the hub's final address (e.g. `http://` instead of `https://`, a missing or extra trailing slash, or an old domain). Set it to the URL the redirect points to.
+
 **Q: Some metrics show 0 but I expect them to be non-zero**
 
 A: This typically happens when:
