@@ -51,6 +51,34 @@ it('fails on a non-2xx response and shows the body', function () {
         ->assertFailed();
 });
 
+it('does not follow redirects, so the token is not forwarded', function () {
+    $options = null;
+    Http::fake(function (Request $request, array $requestOptions) use (&$options) {
+        $options = $requestOptions;
+
+        return Http::response('ok', 200);
+    });
+
+    $this->artisan('beacon:transmit')->assertSuccessful();
+
+    expect($options['allow_redirects'])->toBeFalse();
+});
+
+it('fails on a redirect without retrying it', function () {
+    Sleep::fake();
+    Log::spy();
+    Http::fake(['*' => Http::response('', 307, ['Location' => 'http://other-host.test/collect'])]);
+
+    $this->artisan('beacon:transmit')
+        ->expectsOutputToContain('Status: 307')
+        ->assertFailed();
+
+    Http::assertSentCount(1);
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'other-host.test'));
+    Log::shouldHaveReceived('error')->once()
+        ->with('BeaconX: Hub rejected the signal (HTTP 307)', ['response' => '']);
+});
+
 it('prints the payload without sending it on --dry-run', function () {
     Http::fake();
     config(['beacon.hub_url' => null, 'beacon.token' => null]);
