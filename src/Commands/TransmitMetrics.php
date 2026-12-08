@@ -22,6 +22,9 @@ class TransmitMetrics extends Command
         }
 
         $response = Http::withHeaders(['X-Beacon-Token' => $token])
+            // Never follow a redirect: Guzzle would forward the custom token
+            // header to whichever host it names, even over plain HTTP
+            ->withoutRedirecting()
             ->post($url, $beacon->emit());
 
         $response->successful()
