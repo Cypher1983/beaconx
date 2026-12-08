@@ -42,7 +42,8 @@ class TransmitMetrics extends Command
                 ->retry(
                     max(0, (int) config('beacon.retries', 2)) + 1,
                     fn (int $attempt) => $attempt * 1000,
-                    fn (\Throwable $e) => $e instanceof ConnectionException
+                    // $e is null for a response that is not an error, e.g. a 3xx
+                    fn (?\Throwable $e) => $e instanceof ConnectionException
                         || ($e instanceof RequestException && ($e->response->serverError() || $e->response->status() === 429)),
                     false
                 );
