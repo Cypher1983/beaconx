@@ -63,6 +63,7 @@ Each metric method is wrapped in try/catch and returns a safe default (0, null, 
 - Directory: `--dir`, else `WATCHTOWER_CRON_DIR`, else `<app>/storage/beaconx/cron`
 - Never records the command line (arguments can hold secrets), and never stops the job if the status file cannot be written (warning to stderr)
 - `Metrics\CronMetrics` reads them from `beacon.cron_dir` (default `storage_path('beaconx/cron')`) into `cron.jobs`, sorted by name, fields of the wrong type as null; a `running` record whose wrapper pid is gone on this host (`/proc`, else `posix_kill`; not on Windows) is reported as `interrupted`
+- `beacon.cron_jobs` (name => expression, or `['schedule', 'grace', 'timezone']`) adds `schedule` and `overdue` to each job (null without a schedule). `Cron\Overdue::check()` (tested directly with fixed times) compares `started_at` with the schedule's latest due time, minus `grace` (default 5 minutes), in `timezone` (default `app.timezone`), via `dragonmantank/cron-expression`. A configured job without a status file is reported, as overdue
 
 ### Configuration
 `config/beacon.php` provides these settings:
@@ -76,6 +77,7 @@ Each metric method is wrapped in try/catch and returns a safe default (0, null, 
 - `heavy_metrics_ttl` - Minutes to cache schema-wide metrics (from `WATCHTOWER_HEAVY_METRICS_TTL`, default 15; 0 disables)
 - `retries` - Times `beacon:transmit` retries an unreachable hub, 5xx or 429 (from `WATCHTOWER_RETRIES`, default 2; 0 disables)
 - `cron_dir` - Directory of `beaconx-cron` status files (from `WATCHTOWER_CRON_DIR`, default `storage/beaconx/cron`)
+- `cron_jobs` - Expected schedule of each wrapped cron job, for `overdue` (array in the config file, no env var; default empty)
 - `disk_path` - Path on the disk reported as `system.disk` (from `WATCHTOWER_DISK_PATH`, default the application directory, `base_path()`)
 
 ## Metric Collection Strategy
@@ -370,11 +372,13 @@ From `composer.json`:
     "illuminate/console": "^10.0|^11.0|^12.0|^13.0",
     "illuminate/database": "^10.0|^11.0|^12.0|^13.0",
     "illuminate/http": "^10.0|^11.0|^12.0|^13.0",
+    "dragonmantank/cron-expression": "^3.3.2",
     "guzzlehttp/guzzle": "^7.2|^8.0"
 }
 ```
 
 - Supports Laravel 10, 11, 12, and 13
+- `dragonmantank/cron-expression` (already installed through `illuminate/console`) is declared because `Cron\Overdue` uses it directly
 - Guzzle is declared because Laravel 10 only suggests it, and the HTTP client needs it to transmit; allow both 7 and 8 (Laravel 13 installs Guzzle 8)
 - `ext-openssl` is suggested (SSL expiry check); dev-only: `orchestra/testbench`, `pestphp/pest`
 - No external monitoring libraries; uses native PHP for system metrics
