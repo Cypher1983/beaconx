@@ -5,3 +5,6 @@
 /.gitignore export-ignore
 /phpunit.xml export-ignore
 /CLAUDE.md export-ignore
+
+# The shebang line breaks with CRLF line endings
+/bin/* text eol=lf
