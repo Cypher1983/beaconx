@@ -69,10 +69,15 @@ class CronMetrics
 
         $status = $string('status');
 
+        if ($status === 'running' && $this->wrapperIsGone($record)) {
+            $status = 'interrupted';
+        }
+
         return [
             'name' => $name,
-            // running, success or failed
-            'status' => in_array($status, ['running', 'success', 'failed'], true) ? $status : null,
+            // running, success, failed, or interrupted when the job ended
+            // without recording its outcome
+            'status' => in_array($status, ['running', 'success', 'failed', 'interrupted'], true) ? $status : null,
             'started_at' => $string('started_at'),
             'finished_at' => $string('finished_at'),
             'duration_ms' => $int('duration_ms'),
@@ -80,5 +85,31 @@ class CronMetrics
             'last_success_at' => $string('last_success_at'),
             'hostname' => $string('hostname'),
         ];
+    }
+
+    /**
+     * Whether the wrapper that wrote a running record has exited without
+     * recording the outcome (killed, or the server rebooted). Only known for
+     * jobs on this host, and not on Windows: otherwise the job stays running.
+     */
+    private function wrapperIsGone(array $record): bool
+    {
+        $pid = $record['pid'] ?? null;
+
+        if (!is_int($pid) || $pid < 1 || PHP_OS_FAMILY === 'Windows'
+            || ($record['hostname'] ?? null) !== gethostname()) {
+            return false;
+        }
+
+        if (is_dir('/proc/self')) {
+            return !file_exists("/proc/{$pid}");
+        }
+
+        if (function_exists('posix_kill')) {
+            // EPERM (1): the process exists but belongs to another user
+            return !posix_kill($pid, 0) && posix_get_last_error() !== 1;
+        }
+
+        return false;
     }
 }

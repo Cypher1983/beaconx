@@ -110,6 +110,41 @@ it('skips files that are not status records', function () {
     expect(array_column(metric('cron.jobs'), 'name'))->toBe(['backup']);
 });
 
+it('reports a job as running while its wrapper runs', function () {
+    $this->status->write('backup', cronRecord([
+        'status' => 'running',
+        'pid' => getmypid(),
+        'hostname' => gethostname(),
+    ]));
+
+    expect(metric('cron.jobs')[0]['status'])->toBe('running');
+});
+
+it('reports a job as interrupted when its wrapper is gone', function () {
+    // The pid of a process that has exited
+    $process = proc_open([PHP_BINARY, '-r', 'exit(0);'], [], $pipes);
+    $pid = proc_get_status($process)['pid'];
+    proc_close($process);
+
+    $this->status->write('backup', cronRecord([
+        'status' => 'running',
+        'pid' => $pid,
+        'hostname' => gethostname(),
+    ]));
+
+    expect(metric('cron.jobs')[0]['status'])->toBe('interrupted');
+})->skip(PHP_OS_FAMILY === 'Windows', 'Processes are not checked on Windows');
+
+it('leaves a running job on another host as running', function () {
+    $this->status->write('backup', cronRecord([
+        'status' => 'running',
+        'pid' => 999999,
+        'hostname' => 'another-' . gethostname(),
+    ]));
+
+    expect(metric('cron.jobs')[0]['status'])->toBe('running');
+});
+
 it('reports no jobs and warns when the status cannot be read', function () {
     Log::spy();
 
