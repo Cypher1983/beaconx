@@ -26,7 +26,7 @@ The package integrates with Laravel via `BeaconServiceProvider`:
 `src/Beacon.php` assembles the payload and has two public methods:
 - **`emit(): array`** - Runs every collector and returns the payload
 - **`Beacon::version(): ?string`** (static) - Installed package version from `Composer\InstalledVersions`, or null
-- Top-level keys: identity, meta, system, workload, database, cache, performance, security, logs, sessions, runtime
+- Top-level keys: identity, meta, system, workload, database, cache, performance, security, logs, sessions, cron, runtime
 - `identity` is the plain `APP_NAME` string; report metadata (`collected_at` ISO 8601 UTC at collection start, `beaconx_version`, `hostname`, `environment`, `collection_ms`) lives in `meta`. `identity`, `meta` and `runtime` are built in `Beacon` itself
 
 Every other key comes from a collector whose public `collect(): array` returns exactly that key's value:
@@ -41,6 +41,7 @@ Every other key comes from a collector whose public `collect(): array` returns e
 | `security` | `Metrics\SecurityMetrics` |
 | `logs` | `Metrics\LogMetrics` |
 | `sessions` | `Metrics\SessionMetrics` |
+| `cron` | `Metrics\CronMetrics` |
 
 `DatabaseMetrics::collect()` runs the health check, then assembles the database keys from six `Metrics\Database\*` groups that extend `MetricGroup` (shared `MonitorConnections` + warnings): `ConnectionActivityMetrics`, `TransactionLockMetrics`, `StorageMetrics`, `BufferIndexMetrics`, `ReplicationPostgresMetrics`, `SqlServerCounterMetrics`.
 
@@ -61,7 +62,7 @@ Each metric method is wrapped in try/catch and returns a safe default (0, null, 
 - `Cron\StatusFile` keeps `<dir>/<name>.json` (atomic temp file + rename): a `running` record at start, then `success`/`failed` with `exit_code`, `duration_ms`, `finished_at`; `last_success_at` survives failed runs. Names are limited to `[A-Za-z0-9._-]` (no leading dot)
 - Directory: `--dir`, else `WATCHTOWER_CRON_DIR`, else `<app>/storage/beaconx/cron`
 - Never records the command line (arguments can hold secrets), and never stops the job if the status file cannot be written (warning to stderr)
-- Nothing reads the status files yet: they are not in the payload
+- `Metrics\CronMetrics` reads them from `beacon.cron_dir` (default `storage_path('beaconx/cron')`) into `cron.jobs`, sorted by name, fields of the wrong type as null; a `running` record whose wrapper pid is gone on this host (`/proc`, else `posix_kill`; not on Windows) is reported as `interrupted`
 
 ### Configuration
 `config/beacon.php` provides these settings:
@@ -74,11 +75,12 @@ Each metric method is wrapped in try/catch and returns a safe default (0, null, 
 - `log_throttle_minutes` - Minutes before the same warning or transmit error is logged again (from `WATCHTOWER_LOG_THROTTLE`, default 60; 0 disables)
 - `heavy_metrics_ttl` - Minutes to cache schema-wide metrics (from `WATCHTOWER_HEAVY_METRICS_TTL`, default 15; 0 disables)
 - `retries` - Times `beacon:transmit` retries an unreachable hub, 5xx or 429 (from `WATCHTOWER_RETRIES`, default 2; 0 disables)
+- `cron_dir` - Directory of `beaconx-cron` status files (from `WATCHTOWER_CRON_DIR`, default `storage/beaconx/cron`)
 - `disk_path` - Path on the disk reported as `system.disk` (from `WATCHTOWER_DISK_PATH`, default the application directory, `base_path()`)
 
 ## Metric Collection Strategy
 
-Metrics span 8 categories. Key implementation details:
+Metrics span 9 categories. Key implementation details:
 
 ### System Metrics
 Cross-platform collection with graceful fallbacks:

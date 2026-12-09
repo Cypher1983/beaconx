@@ -104,6 +104,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Cron Status Directory
+    |--------------------------------------------------------------------------
+    |
+    | Where vendor/bin/beaconx-cron writes a status file for each cron job it
+    | wraps, and where BeaconX reads them to report the jobs as `cron`.
+    | Defaults to storage/beaconx/cron, the wrapper's own default. The
+    | wrapper reads the same WATCHTOWER_CRON_DIR from the environment, so
+    | set it for both if you change it.
+    |
+    */
+
+    'cron_dir' => env('WATCHTOWER_CRON_DIR'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Warning Log Throttle
     |--------------------------------------------------------------------------
     |
