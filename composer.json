@@ -25,6 +25,7 @@
         "illuminate/console": "^10.0|^11.0|^12.0|^13.0",
         "illuminate/database": "^10.0|^11.0|^12.0|^13.0",
         "illuminate/http": "^10.0|^11.0|^12.0|^13.0",
+        "dragonmantank/cron-expression": "^3.3.2",
         "guzzlehttp/guzzle": "^7.2|^8.0"
     },
     "require-dev": {

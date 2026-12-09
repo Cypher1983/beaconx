@@ -2,7 +2,9 @@
 
 namespace WatchTowerX\BeaconX\Metrics;
 
+use DateTimeImmutable;
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
+use WatchTowerX\BeaconX\Cron\Overdue;
 use WatchTowerX\BeaconX\Cron\StatusFile;
 
 /**
@@ -24,31 +26,24 @@ class CronMetrics
     }
 
     /**
-     * One entry per status file, sorted by job name.
+     * One entry per status file and per job in beacon.cron_jobs, sorted by
+     * job name.
      */
     private function getJobs(): array
     {
         try {
-            $directory = self::directory();
+            $records = $this->readRecords();
+            $schedules = $this->expectedSchedules();
 
-            if (!is_dir($directory)) {
-                return [];
-            }
+            // A configured job that has never run has no status file yet
+            $records += array_fill_keys(array_keys($schedules), []);
+            ksort($records, SORT_STRING);
 
-            $status = new StatusFile($directory);
             $jobs = [];
 
-            foreach (glob($directory . '/*.json') ?: [] as $path) {
-                $name = basename($path, '.json');
-
-                if (!StatusFile::isValidName($name) || ($record = $status->read($name)) === null) {
-                    continue;
-                }
-
-                $jobs[] = $this->job($name, $record);
+            foreach ($records as $name => $record) {
+                $jobs[] = $this->job((string) $name, $record, $schedules[$name] ?? null);
             }
-
-            usort($jobs, fn (array $a, array $b) => strcmp($a['name'], $b['name']));
 
             return $jobs;
         } catch (\Throwable $e) {
@@ -59,10 +54,86 @@ class CronMetrics
     }
 
     /**
+     * The status file records, by job name.
+     */
+    private function readRecords(): array
+    {
+        $directory = self::directory();
+
+        if (!is_dir($directory)) {
+            return [];
+        }
+
+        $status = new StatusFile($directory);
+        $records = [];
+
+        foreach (glob($directory . '/*.json') ?: [] as $path) {
+            $name = basename($path, '.json');
+
+            if (StatusFile::isValidName($name) && ($record = $status->read($name)) !== null) {
+                $records[$name] = $record;
+            }
+        }
+
+        return $records;
+    }
+
+    /**
+     * beacon.cron_jobs as name => [schedule, grace, timezone]. Entries that
+     * cannot be used are left out with a warning.
+     */
+    private function expectedSchedules(): array
+    {
+        $configured = config('beacon.cron_jobs');
+        $schedules = [];
+
+        foreach (is_array($configured) ? $configured : [] as $name => $entry) {
+            $entry = is_string($entry) ? ['schedule' => $entry] : $entry;
+
+            if (!StatusFile::isValidName((string) $name) || !is_string($entry['schedule'] ?? null)) {
+                $this->warn('BeaconX: Ignoring invalid cron_jobs entry', new \InvalidArgumentException("Job {$name} needs a valid name and a schedule"));
+                continue;
+            }
+
+            $schedules[(string) $name] = [
+                'schedule' => $entry['schedule'],
+                'grace' => (int) ($entry['grace'] ?? 5),
+                'timezone' => (string) ($entry['timezone'] ?? (config('app.timezone') ?: 'UTC')),
+            ];
+        }
+
+        return $schedules;
+    }
+
+    /**
+     * Whether the job has missed a run, or null without a usable schedule.
+     */
+    private function isOverdue(string $name, ?array $schedule, ?string $startedAt): ?bool
+    {
+        if ($schedule === null) {
+            return null;
+        }
+
+        try {
+            return Overdue::check(
+                $schedule['schedule'],
+                $startedAt,
+                new DateTimeImmutable(),
+                $schedule['grace'],
+                $schedule['timezone'],
+            );
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to check cron schedule', new \InvalidArgumentException("Job {$name}: {$e->getMessage()}", 0, $e));
+
+            return null;
+        }
+    }
+
+    /**
      * The reported fields of a status file, with the types the hub expects
      * whatever the file holds. The file name is the job's name.
      */
-    private function job(string $name, array $record): array
+    private function job(string $name, array $record, ?array $schedule): array
     {
         $string = fn (string $key) => is_string($record[$key] ?? null) ? $record[$key] : null;
         $int = fn (string $key) => is_int($record[$key] ?? null) ? $record[$key] : null;
@@ -84,6 +155,9 @@ class CronMetrics
             'exit_code' => $int('exit_code'),
             'last_success_at' => $string('last_success_at'),
             'hostname' => $string('hostname'),
+            // The schedule from beacon.cron_jobs; overdue is null without one
+            'schedule' => $schedule['schedule'] ?? null,
+            'overdue' => $this->isOverdue($name, $schedule, $string('started_at')),
         ];
     }
 

@@ -50,6 +50,8 @@ it('reports each wrapped job, sorted by name', function () {
             'exit_code' => 0,
             'last_success_at' => '2026-12-09T02:03:12Z',
             'hostname' => 'web-1',
+            'schedule' => null,
+            'overdue' => null,
         ],
         [
             'name' => 'reports',
@@ -60,6 +62,8 @@ it('reports each wrapped job, sorted by name', function () {
             'exit_code' => 2,
             'last_success_at' => '2026-12-09T02:03:12Z',
             'hostname' => 'web-1',
+            'schedule' => null,
+            'overdue' => null,
         ],
     ]);
 });
@@ -98,6 +102,8 @@ it('reports fields of the wrong type as null', function () {
         'exit_code' => null,
         'last_success_at' => null,
         'hostname' => null,
+        'schedule' => null,
+        'overdue' => null,
     ]]);
 });
 
@@ -143,6 +149,67 @@ it('leaves a running job on another host as running', function () {
     ]));
 
     expect(metric('cron.jobs')[0]['status'])->toBe('running');
+});
+
+it('reports a job that ran on schedule as not overdue', function () {
+    config(['beacon.cron_jobs' => ['backup' => '* * * * *']]);
+    $this->status->write('backup', cronRecord(['started_at' => gmdate('Y-m-d\TH:i:s\Z')]));
+
+    expect(metric('cron.jobs')[0])->toMatchArray([
+        'schedule' => '* * * * *',
+        'overdue' => false,
+    ]);
+});
+
+it('reports a job that missed its schedule as overdue', function () {
+    config(['beacon.cron_jobs' => ['backup' => ['schedule' => '* * * * *', 'grace' => 1]]]);
+    $this->status->write('backup', cronRecord(['started_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 600)]));
+
+    expect(metric('cron.jobs')[0]['overdue'])->toBeTrue();
+});
+
+it('reports a configured job that has never run as overdue', function () {
+    config(['beacon.cron_jobs' => ['reports' => '0 * * * *']]);
+    $this->status->write('backup', cronRecord());
+
+    expect(metric('cron.jobs'))->toHaveCount(2)
+        ->and(metric('cron.jobs')[1])->toBe([
+            'name' => 'reports',
+            'status' => null,
+            'started_at' => null,
+            'finished_at' => null,
+            'duration_ms' => null,
+            'exit_code' => null,
+            'last_success_at' => null,
+            'hostname' => null,
+            'schedule' => '0 * * * *',
+            'overdue' => true,
+        ]);
+});
+
+it('reports overdue as null and warns for a schedule it cannot read', function () {
+    Log::spy();
+    config(['beacon.cron_jobs' => ['backup' => 'every night']]);
+    $this->status->write('backup', cronRecord());
+
+    expect(metric('cron.jobs')[0])->toMatchArray(['schedule' => 'every night', 'overdue' => null]);
+
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn ($message, $context) => $message === 'BeaconX: Failed to check cron schedule'
+            && str_contains($context['error'], 'backup'))
+        ->once();
+});
+
+it('ignores and warns about cron_jobs entries it cannot use', function () {
+    Log::spy();
+    config(['beacon.cron_jobs' => ['../backup' => '* * * * *', 'reports' => ['grace' => 5]]]);
+
+    expect(metric('cron.jobs'))->toBe([]);
+
+    // Once: the same message is throttled
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn ($message) => $message === 'BeaconX: Ignoring invalid cron_jobs entry')
+        ->once();
 });
 
 it('reports no jobs and warns when the status cannot be read', function () {
