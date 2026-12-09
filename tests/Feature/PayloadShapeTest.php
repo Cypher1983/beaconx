@@ -12,7 +12,7 @@ it('emits the payload shape the hub expects', function () {
 
     expect(array_keys($payload))->toBe([
         'identity', 'meta', 'system', 'workload', 'database', 'cache',
-        'performance', 'security', 'logs', 'sessions', 'runtime',
+        'performance', 'security', 'logs', 'sessions', 'cron', 'runtime',
     ]);
 
     expect($payload['identity'])->toBe('BeaconX Tests');
@@ -60,6 +60,10 @@ it('emits the payload shape the hub expects', function () {
     expect($payload['logs'])->toBeArray()
         ->and(array_keys($payload['sessions']))->toBe(['active'])
         ->and($payload['sessions']['active'])->toBeInt();
+
+    // cron
+    expect(array_keys($payload['cron']))->toBe(['jobs'])
+        ->and($payload['cron']['jobs'])->toBeArray();
 
     // runtime
     expect(array_keys($payload['runtime']))->toBe(['php', 'laravel', 'os'])

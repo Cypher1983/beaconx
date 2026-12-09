@@ -4,6 +4,7 @@ namespace WatchTowerX\BeaconX;
 
 use WatchTowerX\BeaconX\Database\MonitorConnections;
 use WatchTowerX\BeaconX\Metrics\CacheMetrics;
+use WatchTowerX\BeaconX\Metrics\CronMetrics;
 use WatchTowerX\BeaconX\Metrics\DatabaseMetrics;
 use WatchTowerX\BeaconX\Metrics\LogMetrics;
 use WatchTowerX\BeaconX\Metrics\PerformanceMetrics;
@@ -36,6 +37,7 @@ class Beacon
             'security' => (new SecurityMetrics())->collect(),
             'logs' => (new LogMetrics())->collect(),
             'sessions' => (new SessionMetrics())->collect(),
+            'cron' => (new CronMetrics())->collect(),
             'runtime' => [
                 'php' => PHP_VERSION,
                 'laravel' => app()->version(),
