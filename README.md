@@ -41,7 +41,7 @@ echo "WATCHTOWER_HUB_URL=https://your-hub.com/api/v1/report" >> .env
 echo "WATCHTOWER_API_TOKEN=your_token_here" >> .env
 
 # 4. Schedule the command (in routes/console.php)
-Schedule::command('beacon:transmit')->everyMinute();
+Schedule::command('beacon:transmit')->everyMinute()->runInBackground()->evenInMaintenanceMode();
 
 # 5. Test it
 php artisan beacon:transmit
@@ -469,7 +469,8 @@ Ensure the beacon command runs in the correct tenant context:
 // Schedule per tenant or globally based on your needs
 Schedule::command('beacon:transmit')
     ->everyMinute()
-    ->onOneServer();
+    ->onOneServer()
+    ->evenInMaintenanceMode();
 ```
 
 #### **3. Monitoring Strategy**
@@ -524,7 +525,8 @@ use Illuminate\Support\Facades\Schedule;
 // Schedule beacon transmission every minute
 Schedule::command('beacon:transmit')
     ->everyMinute()
-    ->runInBackground();
+    ->runInBackground()
+    ->evenInMaintenanceMode();
 ```
 
 #### **Option 2: Using Console Kernel (Laravel 10+)**
@@ -537,9 +539,12 @@ protected function schedule(Schedule $schedule)
     // Transmit metrics every minute
     $schedule->command('beacon:transmit')
         ->everyMinute()
-        ->runInBackground();
+        ->runInBackground()
+        ->evenInMaintenanceMode();
 }
 ```
+
+`evenInMaintenanceMode()` keeps the beacon running while the application is down for maintenance (`php artisan down`, e.g. during a deploy). Laravel skips every other scheduled task then, so without it the hub sees a silence, and `security.maintenance_mode` is never reported as `true`.
 
 #### **Option 3: For Distributed Systems**
 
@@ -549,7 +554,8 @@ If running on multiple servers, ensure beacon runs on only one server:
 Schedule::command('beacon:transmit')
     ->everyMinute()
     ->onOneServer()
-    ->runInBackground();
+    ->runInBackground()
+    ->evenInMaintenanceMode();
 ```
 
 #### **Option 4: Custom Frequency**
