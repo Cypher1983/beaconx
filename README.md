@@ -469,7 +469,7 @@ Ensure the beacon command runs in the correct tenant context:
 // Schedule per tenant or globally based on your needs
 Schedule::command('beacon:transmit')
     ->everyMinute()
-    ->onOneServer()
+    ->runInBackground()
     ->evenInMaintenanceMode();
 ```
 
@@ -548,7 +548,9 @@ protected function schedule(Schedule $schedule)
 
 #### **Option 3: For Distributed Systems**
 
-If running on multiple servers, ensure beacon runs on only one server:
+On several servers, give each server its own system (and token) in WatchTowerX and run the beacon on all of them, with the schedule above: every server then reports its own CPU, RAM, disk and cron jobs.
+
+Use `onOneServer()` only when several servers share one token and you only want the application metrics (database, queue, cache). It needs a cache store every server shares (Redis, Memcached, database or DynamoDB); with the `file` or `array` store each server takes its own lock and all of them run. The server metrics and `cron.jobs` then come from whichever server ran the beacon that minute, so don't rely on them, and keep `WATCHTOWER_CRON_DIR` on shared storage if you wrap cron jobs, or a job listed in `cron_jobs` is reported overdue by the servers that do not run it:
 
 ```php
 Schedule::command('beacon:transmit')
@@ -1014,7 +1016,7 @@ A: No. BeaconX connects through its own copy of the connection with a connect ti
 
 **Q: Should I run beacon:transmit on one server or all servers in a cluster?**
 
-A: Run it on **all servers** if monitoring per-server metrics, or on **one server only** if monitoring application metrics (recommend using `->onOneServer()` scheduler constraint).
+A: On **all servers**, each with its own token, so each server's CPU, RAM, disk and cron jobs are reported. Run it on **one server only** (`->onOneServer()`, with a cache store every server shares) only when the servers share one token and you need just the application metrics: the server metrics and cron jobs would otherwise switch between servers from one report to the next. See [Option 3: For Distributed Systems](#option-3-for-distributed-systems).
 
 **Q: How does the hub tell apart servers or environments that share an APP_NAME?**
 
