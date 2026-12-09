@@ -666,7 +666,21 @@ WATCHTOWER_CRON_DIR=/var/lib/beaconx/cron
 
 The user running the cron job must be able to write to that directory, and the user running the scheduler must be able to read it. If they differ, give both a shared group, e.g. `chgrp www-data storage/beaconx/cron && chmod 2775 storage/beaconx/cron`.
 
-BeaconX only sees jobs that have run at least once, and does not yet know when a job *should* have run: a job that stops running altogether keeps reporting its last result.
+#### Catching Missed Runs
+
+A job that stops running (removed from the crontab, cron stopped, a typo in the line) leaves no trace. To catch that, tell BeaconX each job's schedule in `config/beacon.php`, copied from the crontab:
+
+```php
+'cron_jobs' => [
+    'backup' => '0 2 * * *',
+    'reports' => ['schedule' => '*/15 * * * *', 'grace' => 10, 'timezone' => 'Africa/Johannesburg'],
+],
+```
+
+The job is then reported as `overdue` when its schedule was due and it has not started since. `grace` is how many minutes late it may start (default 5), and `timezone` the timezone your crontab runs in (default `app.timezone`; system cron uses the server's timezone, often UTC). A job listed here is reported even before it first runs, as overdue, so run it once by hand after setting it up.
+
+This needs the server to keep reporting: if the whole server goes down, nothing reports the missed run. Alert in WatchTowerX when a beacon stops reporting to cover that.
+
 ## Metrics Collected
 
 BeaconX automatically gathers and transmits comprehensive health metrics across multiple categories:
@@ -786,7 +800,7 @@ Both count client sessions only: the server's own background work (MySQL replica
 
 ### Cron Jobs (`cron`)
 
-One entry in `jobs` per cron job wrapped with `beaconx-cron` (see [Monitoring Cron Jobs](#monitoring-cron-jobs)), sorted by name:
+One entry in `jobs` per cron job wrapped with `beaconx-cron` or listed in `cron_jobs` (see [Monitoring Cron Jobs](#monitoring-cron-jobs)), sorted by name:
 
 - **Name:** The name given to the wrapper
 - **Status:** `running`, `success` (exit code 0), `failed`, or `interrupted` when the wrapper disappeared before recording the outcome (killed, or the server rebooted). Interrupted jobs are detected on Linux and macOS for jobs on the server sending the report; elsewhere they stay `running`
@@ -795,6 +809,9 @@ One entry in `jobs` per cron job wrapped with `beaconx-cron` (see [Monitoring Cr
 - **Exit Code:** The job's exit code: 128 + the signal number when killed by a signal, 127 when it could not be started
 - **Last Success At:** When the job last exited with 0, kept through failed runs (`null` if it never has)
 - **Hostname:** The server the job ran on
+- **Schedule:** The job's schedule from `cron_jobs` (`null` if not configured)
+- **Overdue:** `true` when the schedule was due more than the grace period ago and the job has not started since, or it has never run; `null` without a schedule
+
 ### Runtime Environment
 
 - **Identity:** The APP_NAME defined in your client application
