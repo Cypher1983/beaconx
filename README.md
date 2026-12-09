@@ -15,6 +15,7 @@ BeaconX is a comprehensive Laravel package designed to be installed on client ap
 ✅ **Automatic Scheduling** - Set up once and forget with scheduled transmissions  
 ✅ **Multi-Database Support** - Works with MySQL, PostgreSQL, SQL Server, and MariaDB  
 ✅ **Elevated Privileges** - Optional monitoring user for advanced database metrics  
+✅ **Cron Job Monitoring** - Wrap system cron jobs to report their last run, exit code and duration  
 ✅ **Docker Compatible** - Works seamlessly in containerized environments  
 ✅ **Multi-Tenant Ready** - Full compatibility with Laravel multi-tenancy packages  
 ✅ **Graceful Degradation** - Returns safe defaults if metrics unavailable  
@@ -131,6 +132,7 @@ These settings have sensible defaults and rarely need changing:
 | `WATCHTOWER_RETRIES` | `2` | Times `beacon:transmit` tries again when the hub cannot be reached or answers with a server error (5xx) or 429, waiting 1 second, then 2, and so on. Other responses, such as 401 or 422, are not retried. `0` sends once. Each attempt has a 10-second timeout, so a hub that never answers holds the command for about 33 seconds with the default. |
 | `WATCHTOWER_ALLOW_INSECURE_HUB` | `false` | BeaconX refuses to transmit to a hub URL that does not start with `https://`, because the API token would travel in cleartext. Set to `true` only for a hub reached over a trusted network. |
 | `WATCHTOWER_DISK_PATH` | the application directory | A path on the disk reported as `system.disk`. By default BeaconX measures the disk your application lives on, which in a container is its mounted volume rather than the container's own filesystem. Point it elsewhere to watch another disk, e.g. where uploads are stored. |
+| `WATCHTOWER_CRON_DIR` | `storage/beaconx/cron` | Where `beaconx-cron` writes the status of the cron jobs it wraps, and where BeaconX reads them (see [Monitoring Cron Jobs](#monitoring-cron-jobs)). Set it in the cron job's environment too, since the wrapper does not read `.env`. |
 
 ### Elevated Database Credentials (Optional but Recommended)
 
@@ -636,6 +638,35 @@ public function handle($request, Closure $next)
 
 For enhanced cache statistics, use Redis as your cache driver. BeaconX will automatically detect and report detailed cache metrics including hit rates and cache size.
 
+### Monitoring Cron Jobs
+
+Laravel's scheduler runs `beacon:transmit`, but cron jobs outside Laravel (backups, scripts, other applications) are invisible to it. Wrap them with `beaconx-cron` and BeaconX reports each one's latest run as `cron`:
+
+```cron
+# before
+0 2 * * * /usr/local/bin/backup.sh --full
+# after
+0 2 * * * /var/www/app/vendor/bin/beaconx-cron backup -- /usr/local/bin/backup.sh --full
+```
+
+The first argument is the job's name (letters, digits, `.`, `-` and `_`), and everything after `--` is the command, run as before:
+
+- The job's output and exit code pass through unchanged, so cron mail and `&&` chains keep working
+- No shell is involved: use `sh -c '...'` as the command for pipes or redirects
+- Laravel is not booted, so the job starts as fast as it did unwrapped
+- The command line is never recorded, since arguments can hold passwords: only the name is reported
+- If the status cannot be written, the wrapper warns on stderr and runs the job anyway
+
+Each job's status is a JSON file in `storage/beaconx/cron`. To keep them elsewhere, set `WATCHTOWER_CRON_DIR` in your `.env` for BeaconX *and* in the crontab for the wrapper (or pass `--dir=PATH` before the name), since the wrapper does not read `.env`:
+
+```cron
+WATCHTOWER_CRON_DIR=/var/lib/beaconx/cron
+0 2 * * * /var/www/app/vendor/bin/beaconx-cron backup -- /usr/local/bin/backup.sh
+```
+
+The user running the cron job must be able to write to that directory, and the user running the scheduler must be able to read it. If they differ, give both a shared group, e.g. `chgrp www-data storage/beaconx/cron && chmod 2775 storage/beaconx/cron`.
+
+BeaconX only sees jobs that have run at least once, and does not yet know when a job *should* have run: a job that stops running altogether keeps reporting its last result.
 ## Metrics Collected
 
 BeaconX automatically gathers and transmits comprehensive health metrics across multiple categories:
@@ -753,6 +784,17 @@ Both count client sessions only: the server's own background work (MySQL replica
 - **Log File Sizes:** Size of application log files
 - **Active Sessions:** Sessions active in the last 30 minutes. For the `database` driver, counted in the table and connection Laravel uses (`session.table`, `session.connection`); for the `file` driver, recently modified session files; `0` for other drivers
 
+### Cron Jobs (`cron`)
+
+One entry in `jobs` per cron job wrapped with `beaconx-cron` (see [Monitoring Cron Jobs](#monitoring-cron-jobs)), sorted by name:
+
+- **Name:** The name given to the wrapper
+- **Status:** `running`, `success` (exit code 0), `failed`, or `interrupted` when the wrapper disappeared before recording the outcome (killed, or the server rebooted). Interrupted jobs are detected on Linux and macOS for jobs on the server sending the report; elsewhere they stay `running`
+- **Started At / Finished At:** ISO 8601 UTC (`finished_at` is `null` while running)
+- **Duration (ms):** How long the last finished run took
+- **Exit Code:** The job's exit code: 128 + the signal number when killed by a signal, 127 when it could not be started
+- **Last Success At:** When the job last exited with 0, kept through failed runs (`null` if it never has)
+- **Hostname:** The server the job ran on
 ### Runtime Environment
 
 - **Identity:** The APP_NAME defined in your client application
