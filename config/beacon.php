@@ -119,6 +119,28 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Expected Cron Schedules
+    |--------------------------------------------------------------------------
+    |
+    | The schedule of each job wrapped with beaconx-cron, by the name given
+    | to the wrapper, so BeaconX can report a job as overdue when it misses
+    | a run. Copy the schedule from the crontab. A job listed here is
+    | reported even before it first runs (as overdue).
+    |
+    | 'grace' is how many minutes late a run may start (default 5), and
+    | 'timezone' the timezone the crontab runs in (default app.timezone).
+    |
+    | 'cron_jobs' => [
+    |     'backup' => '0 2 * * *',
+    |     'reports' => ['schedule' => '*\/15 * * * *', 'grace' => 10, 'timezone' => 'Africa/Johannesburg'],
+    | ],
+    |
+    */
+
+    'cron_jobs' => [],
+
+    /*
+    |--------------------------------------------------------------------------
     | Warning Log Throttle
     |--------------------------------------------------------------------------
     |
