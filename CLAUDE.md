@@ -54,6 +54,15 @@ Each metric method is wrapped in try/catch and returns a safe default (0, null, 
 - Runs synchronously; no queueing (intentional design)
 - Intended for Laravel scheduler: `Schedule::command('beacon:transmit')->everyMinute()`
 
+### Cron Wrapper
+`bin/beaconx-cron` (Composer binary, `vendor/bin/beaconx-cron`) wraps system cron jobs outside Laravel's scheduler: `beaconx-cron [--dir=PATH] <name> -- <command> [args...]`.
+- Runs without Laravel (Composer autoloader only), so `src/Cron/` must use plain PHP: no facades, helpers or config
+- `Cron\CronWrapper` runs the command through `proc_open()` with an argument array (no shell), with the wrapper's stdio; the job's exit code is the wrapper's (128 + signal if killed, 127 if it cannot start, 64 for a wrong invocation)
+- `Cron\StatusFile` keeps `<dir>/<name>.json` (atomic temp file + rename): a `running` record at start, then `success`/`failed` with `exit_code`, `duration_ms`, `finished_at`; `last_success_at` survives failed runs. Names are limited to `[A-Za-z0-9._-]` (no leading dot)
+- Directory: `--dir`, else `WATCHTOWER_CRON_DIR`, else `<app>/storage/beaconx/cron`
+- Never records the command line (arguments can hold secrets), and never stops the job if the status file cannot be written (warning to stderr)
+- Nothing reads the status files yet: they are not in the payload
+
 ### Configuration
 `config/beacon.php` provides these settings:
 - `hub_url` - WatchTowerX hub endpoint (from `WATCHTOWER_HUB_URL` env var)

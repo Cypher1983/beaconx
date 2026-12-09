@@ -8,6 +8,9 @@
             "WatchTowerX\\BeaconX\\": "src/"
         }
     },
+    "bin": [
+        "bin/beaconx-cron"
+    ],
     "extra": {
         "laravel": {
             "providers": [

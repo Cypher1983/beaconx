@@ -1,0 +1,38 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * Runs a cron job and records its outcome for BeaconX to report:
+ *
+ *   0 2 * * * /var/www/app/vendor/bin/beaconx-cron backup -- /usr/local/bin/backup.sh
+ *
+ * Status files go to <app>/storage/beaconx/cron, unless --dir=PATH or the
+ * WATCHTOWER_CRON_DIR environment variable names another directory.
+ * Laravel is not booted, so the job starts as fast as it did unwrapped.
+ */
+
+// Composer 2.2+ proxies (vendor/bin/beaconx-cron) say where the autoloader is;
+// otherwise this file sits in <app>/vendor/watchtowerx/beaconx/bin, or in a
+// checkout of the package itself
+$autoload = $GLOBALS['_composer_autoload_path'] ?? null;
+
+if ($autoload === null) {
+    foreach ([dirname(__DIR__, 3) . '/autoload.php', dirname(__DIR__) . '/vendor/autoload.php'] as $candidate) {
+        if (is_file($candidate)) {
+            $autoload = $candidate;
+            break;
+        }
+    }
+}
+
+if ($autoload === null) {
+    fwrite(STDERR, "beaconx-cron: cannot find Composer's autoloader\n");
+    exit(1);
+}
+
+require $autoload;
+
+// The application root is the directory holding vendor/
+$root = dirname(realpath($autoload) ?: $autoload, 2);
+
+exit(\WatchTowerX\BeaconX\Cron\CronWrapper::main($argv, $root . '/storage/beaconx/cron'));
