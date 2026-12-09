@@ -53,7 +53,7 @@ Each metric method is wrapped in try/catch and returns a safe default (0, null, 
 - Retrieves metrics via `Beacon::emit()`
 - POSTs to hub URL with X-Beacon-Token header authentication
 - Runs synchronously; no queueing (intentional design)
-- Intended for Laravel scheduler: `Schedule::command('beacon:transmit')->everyMinute()`
+- Intended for Laravel scheduler: `Schedule::command('beacon:transmit')->everyMinute()->runInBackground()->evenInMaintenanceMode()`. The README recommends `evenInMaintenanceMode()` (Laravel skips other tasks while the app is down) and `onOneServer()` only when several servers share one hub token and only application metrics matter
 
 ### Cron Wrapper
 `bin/beaconx-cron` (Composer binary, `vendor/bin/beaconx-cron`) wraps system cron jobs outside Laravel's scheduler: `beaconx-cron [--dir=PATH] <name> -- <command> [args...]`.
