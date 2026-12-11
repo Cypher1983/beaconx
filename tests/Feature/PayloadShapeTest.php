@@ -12,7 +12,7 @@ it('emits the payload shape the hub expects', function () {
 
     expect(array_keys($payload))->toBe([
         'identity', 'meta', 'system', 'workload', 'database', 'cache',
-        'performance', 'security', 'logs', 'sessions', 'cron', 'runtime',
+        'performance', 'security', 'logs', 'sessions', 'cron', 'runtime', 'composer',
     ]);
 
     expect($payload['identity'])->toBe('BeaconX Tests');
@@ -76,6 +76,9 @@ it('emits the payload shape the hub expects', function () {
         ->and($payload['runtime']['os'])->toBe(PHP_OS_FAMILY)
         ->and($payload['runtime']['os_name'])->toBeString()
         ->and($payload['runtime']['kernel'])->toBe(php_uname('r'));
+
+    // composer
+    expect(array_keys($payload['composer']))->toBe(['content_hash', 'packages']);
 
     expect(json_encode($payload))->not->toBeFalse();
 });

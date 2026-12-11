@@ -4,6 +4,7 @@ namespace WatchTowerX\BeaconX;
 
 use WatchTowerX\BeaconX\Database\MonitorConnections;
 use WatchTowerX\BeaconX\Metrics\CacheMetrics;
+use WatchTowerX\BeaconX\Metrics\ComposerMetrics;
 use WatchTowerX\BeaconX\Metrics\CronMetrics;
 use WatchTowerX\BeaconX\Metrics\DatabaseMetrics;
 use WatchTowerX\BeaconX\Metrics\LogMetrics;
@@ -46,7 +47,8 @@ class Beacon
                 'os' => PHP_OS_FAMILY,
                 // os_name, os_version and kernel, e.g. Ubuntu, 24.04.1 LTS, 6.8.0-49-generic
                 ...OsRelease::read(),
-            ]
+            ],
+            'composer' => (new ComposerMetrics())->collect(),
         ];
 
         $payload['meta']['collection_ms'] = (int) round((hrtime(true) - $start) / 1e6);

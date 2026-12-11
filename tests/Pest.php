@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use WatchTowerX\BeaconX\Database\MonitorConnections;
 use WatchTowerX\BeaconX\Metrics\CacheMetrics;
+use WatchTowerX\BeaconX\Metrics\ComposerMetrics;
 use WatchTowerX\BeaconX\Metrics\CronMetrics;
 use WatchTowerX\BeaconX\Metrics\DatabaseMetrics;
 use WatchTowerX\BeaconX\Metrics\LogMetrics;
@@ -95,6 +96,7 @@ function metric(string $path): mixed
         'logs' => fn () => new LogMetrics(),
         'sessions' => fn () => new SessionMetrics(),
         'cron' => fn () => new CronMetrics(),
+        'composer' => fn () => new ComposerMetrics(),
     ];
 
     if (!isset($collectors[$category])) {
