@@ -5,8 +5,10 @@ namespace WatchTowerX\BeaconX\Metrics;
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 use WatchTowerX\BeaconX\Metrics\System\CpuInfo;
 use WatchTowerX\BeaconX\Metrics\System\DiskUsage;
+use WatchTowerX\BeaconX\Metrics\System\DnfUpdates;
 use WatchTowerX\BeaconX\Metrics\System\Iostat;
 use WatchTowerX\BeaconX\Metrics\System\MemInfo;
+use WatchTowerX\BeaconX\Metrics\System\OsUpdates;
 use WatchTowerX\BeaconX\Metrics\System\ProcNetDev;
 use WatchTowerX\BeaconX\Metrics\System\ProcStat;
 use WatchTowerX\BeaconX\Metrics\System\ProcUptime;
@@ -14,7 +16,8 @@ use WatchTowerX\BeaconX\Metrics\System\WindowsCim;
 
 /**
  * Host metrics: disk, memory, CPU, network, disk I/O and uptime, and the
- * host's size: CPU cores, total memory and disk size.
+ * host's size: CPU cores, total memory and disk size, and its pending OS
+ * updates and reboot.
  */
 class SystemMetrics
 {
@@ -43,7 +46,31 @@ class SystemMetrics
             'cpu_cores' => $this->getCpuCores(),
             'ram_total_mb' => $this->getRamTotalMb(),
             'disk_total_gb' => $this->getDiskTotalGb(),
+            'updates' => $this->getOsUpdates(),
         ];
+    }
+
+    /**
+     * Whether the OS waits for a reboot after updates and how many updates
+     * are pending; null where it cannot tell
+     *
+     * @return array{reboot_required: ?bool, pending: ?int, security: ?int, checked_at: ?string}
+     */
+    private function getOsUpdates(): array
+    {
+        try {
+            $updates = OsUpdates::read();
+
+            // Where no file keeps the counts, dnf can count them, if enabled
+            if ($updates['pending'] === null && config('beacon.check_os_updates')) {
+                $updates = [...$updates, ...DnfUpdates::read()];
+            }
+
+            return $updates;
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to check for OS updates', $e);
+            return ['reboot_required' => null, 'pending' => null, 'security' => null, 'checked_at' => null];
+        }
     }
 
     /**
