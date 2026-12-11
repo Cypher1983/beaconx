@@ -45,7 +45,8 @@ it('emits the payload shape the hub expects', function () {
     // database (healthy SQLite)
     expect($payload['database']['status'])->toBe('healthy')
         ->and($payload['database']['driver'])->toBe('sqlite')
-        ->and($payload['database'])->toHaveCount(39);
+        ->and($payload['database'])->toHaveCount(40)
+        ->and($payload['database']['server_version'])->toMatch('/^3\.\d+/');
 
     // cache
     expect(array_keys($payload['cache']))->toBe(['driver', 'size', 'hits', 'misses']);

@@ -15,7 +15,7 @@ it('collects every MySQL metric without a warning', function () {
     [$db, $warnings] = collectDatabaseWithWarnings();
 
     expect($db['status'])->toBe('healthy', $db['error'] ?? '')
-        ->and($db)->toHaveCount(39)
+        ->and($db)->toHaveCount(40)
         ->and($warnings)->toBe([]);
 });
 
@@ -31,7 +31,7 @@ it('reports the metrics every MySQL server has', function (string $key) {
     'waiting_queries', 'slow_queries', 'deadlocks', 'row_lock_waits',
     'row_lock_avg_wait_ms', 'undo_history_length', 'full_table_scans',
     'buffer_pool_hit_ratio', 'size_mb', 'table_fragmentation_mb',
-    'tables_without_pk', 'unused_indexes',
+    'tables_without_pk', 'unused_indexes', 'server_version',
 ]);
 
 it('finds the seeded tables', function () {

@@ -106,6 +106,7 @@ Cross-platform collection with graceful fallbacks:
   - PostgreSQL: `pg_locks`
   - SQL Server: `sys.dm_tran_locks` (with permission error handling)
   - Optional elevated credentials: Queries on separate `system_db_connection`
+- **Server version**: `server_version` from `ConnectionActivityMetrics::getDbServerVersion()` (`VERSION()`, PostgreSQL `server_version`, SQL Server `SERVERPROPERTY('ProductVersion')`, SQLite `sqlite_version()`), cached with `remember()`; in every driver's non-null integration list
 - **Long-running and waiting queries** count client sessions only, never server background work: MySQL leaves out server threads (`system user`, `event_scheduler`, binlog dump), PostgreSQL filters `backend_type = 'client backend'`, SQL Server joins `sys.dm_exec_sessions` on `is_user_process = 1`. Integration tests assert an idle server reports `0`
 
 ### Cache Stats

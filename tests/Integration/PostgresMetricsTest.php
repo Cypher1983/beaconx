@@ -22,7 +22,7 @@ it('collects every PostgreSQL metric without an unexpected warning', function ()
     )));
 
     expect($db['status'])->toBe('healthy', $db['error'] ?? '')
-        ->and($db)->toHaveCount(39)
+        ->and($db)->toHaveCount(40)
         ->and($unexpected)->toBe([]);
 });
 
@@ -36,7 +36,7 @@ it('reports the metrics every PostgreSQL server has', function (string $key) {
     'locks', 'connections_active', 'connections_max', 'connections_used_pct',
     'long_running_queries', 'waiting_queries', 'idle_in_transaction_connections',
     'deadlocks', 'size_mb', 'dead_tuples', 'bgwriter_backend_writes',
-    'unused_indexes', 'tables_without_pk',
+    'unused_indexes', 'tables_without_pk', 'server_version',
 ]);
 
 it('finds the seeded tables', function () {

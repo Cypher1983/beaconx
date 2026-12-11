@@ -726,7 +726,7 @@ BeaconX automatically gathers and transmits comprehensive health metrics across 
 
 ### Database Health
 
-BeaconX collects 36 database metrics across MySQL/MariaDB, PostgreSQL, and SQL Server. Metrics marked with a driver badge are only populated for that driver; all others work cross-driver or degrade gracefully to `null`.
+BeaconX collects 37 database metrics across MySQL/MariaDB, PostgreSQL, and SQL Server. Metrics marked with a driver badge are only populated for that driver; all others work cross-driver or degrade gracefully to `null`.
 
 Deadlocks, MySQL slow queries and the SQL Server per-second counters are reported for the interval since the previous report: the server only keeps running totals, so BeaconX keeps the previous reading in the application's cache. They are `null` on the first report after installing (and after the cache is cleared), and always `null` with the `array` cache driver, which forgets everything between runs.
 
@@ -734,6 +734,7 @@ Deadlocks, MySQL slow queries and the SQL Server per-second counters are reporte
 - **Connection Status:** `healthy` / `unhealthy`. An unhealthy report adds an `error` message and keeps every other database key, with the metrics `null` (lists `[]`), so the payload has the same shape either way
 - **Query Latency (ms):** Round-trip time for a `SELECT 1` probe
 - **DB Size (MB):** Total database size in megabytes
+- **Server Version:** The database server's version as it reports it (`server_version`, e.g. `8.0.40`, `10.6.28-MariaDB`, `16.4 (Debian 16.4-1.pgdg120+1)`, `16.0.4135.4` for SQL Server), from one query cached like the schema-wide metrics
 
 #### Connections
 - **Active Connections:** Current open connections
@@ -845,7 +846,7 @@ BeaconX includes comprehensive error handling for all metrics. If a metric canno
 
 ## Contributing
 
-BeaconX provides comprehensive monitoring across 36 database metrics and covers system, cache, security, session, and runtime telemetry. If you wish to extend the metrics gathered or add new monitoring features, please submit a PR to the internal watchtowerx/beaconx repository. The package is designed to be extensible while maintaining performance and security standards.
+BeaconX provides comprehensive monitoring across 37 database metrics and covers system, cache, security, session, and runtime telemetry. If you wish to extend the metrics gathered or add new monitoring features, please submit a PR to the internal watchtowerx/beaconx repository. The package is designed to be extensible while maintaining performance and security standards.
 
 ### Running the Tests
 
