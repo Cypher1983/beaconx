@@ -37,7 +37,7 @@ it('emits the payload shape the hub expects', function () {
         ->and($payload['system']['cpu_cores'])->toBeInt()->toBeGreaterThan(0)
         ->and($payload['system']['ram_total_mb'])->toBeInt()->toBeGreaterThan(0)
         ->and($payload['system']['disk_total_gb'])->toBeFloat()->toBeGreaterThan(0)
-        ->and(array_keys($payload['system']['updates']))->toBe(['reboot_required']);
+        ->and(array_keys($payload['system']['updates']))->toBe(['reboot_required', 'pending', 'security', 'checked_at']);
 
     // workload
     expect(array_keys($payload['workload']))->toBe(['queue_driver', 'failed_jobs', 'pending_jobs', 'processed_today'])

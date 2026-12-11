@@ -15,8 +15,8 @@ use WatchTowerX\BeaconX\Metrics\System\WindowsCim;
 
 /**
  * Host metrics: disk, memory, CPU, network, disk I/O and uptime, and the
- * host's size: CPU cores, total memory and disk size, and whether it waits
- * for a reboot after updates.
+ * host's size: CPU cores, total memory and disk size, and its pending OS
+ * updates and reboot.
  */
 class SystemMetrics
 {
@@ -50,17 +50,18 @@ class SystemMetrics
     }
 
     /**
-     * Whether the OS waits for a reboot after updates, null where it cannot tell
+     * Whether the OS waits for a reboot after updates and how many updates
+     * are pending; null where it cannot tell
      *
-     * @return array{reboot_required: ?bool}
+     * @return array{reboot_required: ?bool, pending: ?int, security: ?int, checked_at: ?string}
      */
     private function getOsUpdates(): array
     {
         try {
             return OsUpdates::read();
         } catch (\Throwable $e) {
-            $this->warn('BeaconX: Failed to check for a pending reboot', $e);
-            return ['reboot_required' => null];
+            $this->warn('BeaconX: Failed to check for OS updates', $e);
+            return ['reboot_required' => null, 'pending' => null, 'security' => null, 'checked_at' => null];
         }
     }
 
