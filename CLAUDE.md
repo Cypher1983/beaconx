@@ -27,7 +27,7 @@ The package integrates with Laravel via `BeaconServiceProvider`:
 - **`emit(): array`** - Runs every collector and returns the payload
 - **`Beacon::version(): ?string`** (static) - Installed package version from `Composer\InstalledVersions`, or null
 - Top-level keys: identity, meta, system, workload, database, cache, performance, security, logs, sessions, cron, runtime
-- `identity` is the plain `APP_NAME` string; report metadata (`collected_at` ISO 8601 UTC at collection start, `beaconx_version`, `hostname`, `environment`, `collection_ms`) lives in `meta`. `identity`, `meta` and `runtime` are built in `Beacon` itself
+- `identity` is the plain `APP_NAME` string; report metadata (`collected_at` ISO 8601 UTC at collection start, `beaconx_version`, `hostname`, `environment`, `collection_ms`) lives in `meta`. `identity`, `meta` and `runtime` are built in `Beacon` itself; `runtime.os_name`, `os_version` and `kernel` come from `Metrics\System\OsRelease::read()` (`/etc/os-release`, parsed by `OsRelease::parse()`, which tests call directly; `php_uname` on Windows and for the kernel)
 
 Every other key comes from a collector whose public `collect(): array` returns exactly that key's value:
 

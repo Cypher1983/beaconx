@@ -415,6 +415,7 @@ The official `php` images already include `ca-certificates`; images built from a
 | ------------------------ | ------------- | ------------------------------- |
 | **Application Identity** | ✅ Full       | Uses Laravel configuration      |
 | **Runtime Versions**     | ✅ Full       | PHP and Laravel versions        |
+| **OS Name and Version**  | ✅ Full       | `/etc/os-release`, `php_uname()` |
 | **Database Health**      | ✅ Full       | Laravel DB connections          |
 | **Cache Stats**          | ✅ Full       | Laravel cache facade            |
 | **File Permissions**     | ✅ Full       | Standard PHP file functions     |
@@ -831,6 +832,8 @@ One entry in `jobs` per cron job wrapped with `beaconx-cron` or listed in `cron_
 - **PHP Version:** Current PHP version
 - **Laravel Version:** Current Laravel framework version
 - **Operating System:** PHP's OS family (`Windows`, `Linux`, `Darwin`, `BSD`, `Solaris` or `Unknown`). Explains why network I/O and disk I/O are 0 on Windows
+- **OS Name and Version:** The distribution's name (`os_name`, e.g. `Ubuntu`, `AlmaLinux`) and version without its codename (`os_version`, e.g. `24.04.1 LTS`, `8.10`), read from `/etc/os-release` on Linux (no shell or `lsb_release` needed); `Windows` and its build (e.g. `build 26100 (Windows Server 2025)`) on Windows. In a container this is the container image's OS. `null` where it cannot be read
+- **Kernel:** The kernel release from `php_uname('r')` (`kernel`, e.g. `6.8.0-49-generic`; `10.0` on Windows). `null` where `php_uname` is disabled
 
 ## Security
 

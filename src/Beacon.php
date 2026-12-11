@@ -11,6 +11,7 @@ use WatchTowerX\BeaconX\Metrics\PerformanceMetrics;
 use WatchTowerX\BeaconX\Metrics\SecurityMetrics;
 use WatchTowerX\BeaconX\Metrics\SessionMetrics;
 use WatchTowerX\BeaconX\Metrics\SystemMetrics;
+use WatchTowerX\BeaconX\Metrics\System\OsRelease;
 use WatchTowerX\BeaconX\Metrics\WorkloadMetrics;
 
 class Beacon
@@ -43,6 +44,8 @@ class Beacon
                 'laravel' => app()->version(),
                 // Windows, Linux, Darwin, BSD, Solaris or Unknown
                 'os' => PHP_OS_FAMILY,
+                // os_name, os_version and kernel, e.g. Ubuntu, 24.04.1 LTS, 6.8.0-49-generic
+                ...OsRelease::read(),
             ]
         ];
 

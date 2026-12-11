@@ -69,10 +69,12 @@ it('emits the payload shape the hub expects', function () {
         ->and($payload['cron']['jobs'])->toBeArray();
 
     // runtime
-    expect(array_keys($payload['runtime']))->toBe(['php', 'laravel', 'os'])
+    expect(array_keys($payload['runtime']))->toBe(['php', 'laravel', 'os', 'os_name', 'os_version', 'kernel'])
         ->and($payload['runtime']['php'])->toBe(PHP_VERSION)
         ->and($payload['runtime']['laravel'])->toBe(app()->version())
-        ->and($payload['runtime']['os'])->toBe(PHP_OS_FAMILY);
+        ->and($payload['runtime']['os'])->toBe(PHP_OS_FAMILY)
+        ->and($payload['runtime']['os_name'])->toBeString()
+        ->and($payload['runtime']['kernel'])->toBe(php_uname('r'));
 
     expect(json_encode($payload))->not->toBeFalse();
 });
