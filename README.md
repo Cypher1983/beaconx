@@ -796,6 +796,7 @@ Both count client sessions only: the server's own background work (MySQL replica
 - **Cache Driver:** Type of cache driver in use
 - **Cache Size:** Number of cached items
 - **Hit/Miss Rates:** Cache performance statistics
+- **Server Version:** The Redis (or Valkey) server version (`server_version`, e.g. `7.2.5`), from the same `INFO` call as the hit/miss counters; `null` for other cache drivers
 
 ### Application Performance
 

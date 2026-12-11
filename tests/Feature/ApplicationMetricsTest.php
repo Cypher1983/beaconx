@@ -4,10 +4,21 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
+use WatchTowerX\BeaconX\Metrics\CacheMetrics;
 
 it('reports cache stats for a non-Redis driver', function () {
-    expect(metric('cache'))->toBe(['driver' => 'array', 'size' => 0, 'hits' => 0, 'misses' => 0]);
+    expect(metric('cache'))->toBe(['driver' => 'array', 'size' => 0, 'hits' => 0, 'misses' => 0, 'server_version' => null]);
 });
+
+it('reads the Redis version from INFO, as phpredis and predis return it', function (mixed $info, ?string $version) {
+    expect(CacheMetrics::redisVersion($info))->toBe($version);
+})->with([
+    'phpredis (flat)' => [['redis_version' => '7.2.5', 'keyspace_hits' => 3], '7.2.5'],
+    'predis (by section)' => [['Server' => ['redis_version' => '6.0.16'], 'Stats' => []], '6.0.16'],
+    'no version' => [['keyspace_hits' => 3], null],
+    'blank' => [['redis_version' => ' '], null],
+    'not an array' => [false, null],
+]);
 
 it('averages response times from the last hour of request logs', function () {
     expect(metric('performance.avg_response_time'))->toEqual(0);

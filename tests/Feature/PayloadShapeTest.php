@@ -49,7 +49,7 @@ it('emits the payload shape the hub expects', function () {
         ->and($payload['database']['server_version'])->toMatch('/^3\.\d+/');
 
     // cache
-    expect(array_keys($payload['cache']))->toBe(['driver', 'size', 'hits', 'misses']);
+    expect(array_keys($payload['cache']))->toBe(['driver', 'size', 'hits', 'misses', 'server_version']);
 
     // performance
     expect(array_keys($payload['performance']))->toBe(['avg_response_time'])

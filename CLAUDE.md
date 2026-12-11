@@ -111,7 +111,7 @@ Cross-platform collection with graceful fallbacks:
 
 ### Cache Stats
 - Driver detection from `config('cache.default')`
-- Redis-aware: Uses `RedisStore` instanceof check to get hits/misses
+- Redis-aware: Uses `RedisStore` instanceof check to get hits/misses, and `server_version` from the same `INFO` (`CacheMetrics::redisVersion()`, tested directly; `null` for other drivers)
 - Degrades gracefully for file/array drivers
 
 ### Optional Features
