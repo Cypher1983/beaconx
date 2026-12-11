@@ -164,4 +164,19 @@ return [
     */
 
     'heavy_metrics_ttl' => (int) env('WATCHTOWER_HEAVY_METRICS_TTL', 15),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Count OS Updates with dnf
+    |--------------------------------------------------------------------------
+    |
+    | Ubuntu's pending update counts are read from a file. On dnf systems
+    | (RHEL, AlmaLinux, Rocky, CloudLinux 8+) nothing keeps them, so they
+    | come from `dnf --cacheonly check-update`, which takes a few seconds:
+    | off unless enabled, and then run at most every 6 hours (application
+    | cache). It reads the metadata the system's dnf-makecache timer keeps.
+    |
+    */
+
+    'check_os_updates' => (bool) env('WATCHTOWER_CHECK_OS_UPDATES', false),
 ];

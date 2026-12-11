@@ -5,6 +5,7 @@ namespace WatchTowerX\BeaconX\Metrics;
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 use WatchTowerX\BeaconX\Metrics\System\CpuInfo;
 use WatchTowerX\BeaconX\Metrics\System\DiskUsage;
+use WatchTowerX\BeaconX\Metrics\System\DnfUpdates;
 use WatchTowerX\BeaconX\Metrics\System\Iostat;
 use WatchTowerX\BeaconX\Metrics\System\MemInfo;
 use WatchTowerX\BeaconX\Metrics\System\OsUpdates;
@@ -58,7 +59,14 @@ class SystemMetrics
     private function getOsUpdates(): array
     {
         try {
-            return OsUpdates::read();
+            $updates = OsUpdates::read();
+
+            // Where no file keeps the counts, dnf can count them, if enabled
+            if ($updates['pending'] === null && config('beacon.check_os_updates')) {
+                $updates = [...$updates, ...DnfUpdates::read()];
+            }
+
+            return $updates;
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to check for OS updates', $e);
             return ['reboot_required' => null, 'pending' => null, 'security' => null, 'checked_at' => null];
