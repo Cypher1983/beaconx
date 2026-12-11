@@ -20,12 +20,7 @@ class MemInfo
      */
     public static function usedPercent(string $contents): ?float
     {
-        $values = [];
-        foreach (explode("\n", $contents) as $line) {
-            if (preg_match('/^(\w+):\s+(\d+)/', $line, $match)) {
-                $values[$match[1]] = (int) $match[2];
-            }
-        }
+        $values = self::values($contents);
 
         $total = $values['MemTotal'] ?? 0;
         if ($total <= 0) {
@@ -43,5 +38,30 @@ class MemInfo
         }
 
         return round(max(0, $total - $available) / $total * 100, 2);
+    }
+
+    /**
+     * Total memory in MB (MemTotal), or null if the contents cannot be read.
+     */
+    public static function totalMb(string $contents): ?int
+    {
+        $total = self::values($contents)['MemTotal'] ?? 0;
+
+        return $total > 0 ? (int) round($total / 1024) : null;
+    }
+
+    /**
+     * @return array<string, int> kB per field
+     */
+    private static function values(string $contents): array
+    {
+        $values = [];
+        foreach (explode("\n", $contents) as $line) {
+            if (preg_match('/^(\w+):\s+(\d+)/', $line, $match)) {
+                $values[$match[1]] = (int) $match[2];
+            }
+        }
+
+        return $values;
     }
 }

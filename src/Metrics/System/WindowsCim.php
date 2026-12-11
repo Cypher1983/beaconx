@@ -33,7 +33,7 @@ PS;
      * RAM and CPU in percent, uptime in seconds; a value that cannot be read
      * is null. null if PowerShell gives nothing usable.
      *
-     * @return array{ram: ?float, cpu: ?float, uptime: ?int}|null
+     * @return array{ram: ?float, cpu: ?float, uptime: ?int, ram_total_mb: ?int}|null
      */
     public static function read(): ?array
     {
@@ -45,7 +45,7 @@ PS;
     }
 
     /**
-     * @return array{ram: ?float, cpu: ?float, uptime: ?int}|null
+     * @return array{ram: ?float, cpu: ?float, uptime: ?int, ram_total_mb: ?int}|null
      */
     public static function parse(string $json): ?array
     {
@@ -65,6 +65,7 @@ PS;
                 : null,
             'cpu' => is_numeric($cpu) ? round((float) $cpu, 2) : null,
             'uptime' => is_numeric($uptime) && $uptime >= 0 ? (int) $uptime : null,
+            'ram_total_mb' => is_numeric($total) && $total > 0 ? (int) round($total / 1024) : null,
         ];
 
         return array_filter($values, fn ($value) => $value !== null) === [] ? null : $values;

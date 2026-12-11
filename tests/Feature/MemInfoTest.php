@@ -33,3 +33,11 @@ it('reads null from contents it cannot use', function (string $meminfo) {
     'zero total' => "MemTotal: 0 kB\nMemAvailable: 0 kB\n",
     'nothing available to read' => "MemTotal: 8000000 kB\nMemFree: 1000000 kB\n",
 ]);
+
+it('reads the total memory in MB', function () {
+    expect(MemInfo::totalMb("MemTotal:       16318412 kB\nMemFree:         1234567 kB\n"))->toBe(15936);
+});
+
+it('reads no total from contents without MemTotal', function () {
+    expect(MemInfo::totalMb("MemFree:         1234567 kB\n"))->toBeNull();
+});

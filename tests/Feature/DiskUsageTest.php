@@ -21,3 +21,11 @@ it('reports the percentage of the disk in use', function () {
 it('reports null for a path that does not exist', function () {
     expect(DiskUsage::percent(sys_get_temp_dir() . '/beaconx-missing-' . uniqid()))->toBeNull();
 });
+
+it('reports the size of the disk in GiB', function () {
+    expect(DiskUsage::totalGb(sys_get_temp_dir()))->toBeFloat()->toBeGreaterThan(0);
+});
+
+it('reports no size for a path that does not exist', function () {
+    expect(DiskUsage::totalGb(sys_get_temp_dir() . '/beaconx-missing-' . uniqid()))->toBeNull();
+});

@@ -26,14 +26,17 @@ it('emits the payload shape the hub expects', function () {
         ->and($payload['meta']['collection_ms'])->toBeInt()->toBeGreaterThanOrEqual(0);
 
     // system
-    expect(array_keys($payload['system']))->toBe(['disk', 'ram', 'cpu', 'network', 'disk_io', 'uptime', 'load_avg'])
+    expect(array_keys($payload['system']))->toBe(['disk', 'ram', 'cpu', 'network', 'disk_io', 'uptime', 'load_avg', 'cpu_cores', 'ram_total_mb', 'disk_total_gb'])
         ->and($payload['system']['disk'])->toBeNumeric()
         ->and($payload['system']['ram'])->toBeNumeric()
         ->and($payload['system']['cpu'])->toBeFloat()
         ->and(array_keys($payload['system']['network']))->toBe(['rx', 'tx', 'interfaces'])
         ->and(array_keys($payload['system']['disk_io']))->toBe(['reads', 'writes', 'devices'])
         ->and($payload['system']['uptime'])->toBeInt()
-        ->and(array_keys($payload['system']['load_avg']))->toBe(['1m', '5m', '15m']);
+        ->and(array_keys($payload['system']['load_avg']))->toBe(['1m', '5m', '15m'])
+        ->and($payload['system']['cpu_cores'])->toBeInt()->toBeGreaterThan(0)
+        ->and($payload['system']['ram_total_mb'])->toBeInt()->toBeGreaterThan(0)
+        ->and($payload['system']['disk_total_gb'])->toBeFloat()->toBeGreaterThan(0);
 
     // workload
     expect(array_keys($payload['workload']))->toBe(['queue_driver', 'failed_jobs', 'pending_jobs', 'processed_today'])
