@@ -3,6 +3,7 @@
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
@@ -258,4 +259,30 @@ it('logs nothing when the signal is received', function () {
 
     Log::shouldNotHaveReceived('error');
     Log::shouldNotHaveReceived('warning');
+});
+
+it('remembers that the hub accepted the package list', function () {
+    Http::fake(['*' => Http::response('ok', 200)]);
+    config(['beacon.composer_lock' => '/beaconx-test/composer.lock', 'cache.default' => 'array']);
+    $this->mock(Beacon::class)->shouldReceive('emit')->andReturn([
+        'identity' => 'BeaconX Tests',
+        'composer' => ['content_hash' => str_repeat('c', 32), 'packages' => [['name' => 'vendor/a', 'version' => '1.0.0']]],
+    ]);
+
+    $this->artisan('beacon:transmit')->assertSuccessful();
+
+    expect(Cache::get('beaconx:composer:sent:' . md5('/beaconx-test/composer.lock')))->toBe(str_repeat('c', 32));
+});
+
+it('keeps sending the package list while the hub rejects the report', function () {
+    Http::fake(['*' => Http::response('nope', 422)]);
+    config(['beacon.composer_lock' => '/beaconx-test/composer.lock', 'cache.default' => 'array']);
+    $this->mock(Beacon::class)->shouldReceive('emit')->andReturn([
+        'identity' => 'BeaconX Tests',
+        'composer' => ['content_hash' => str_repeat('c', 32), 'packages' => [['name' => 'vendor/a', 'version' => '1.0.0']]],
+    ]);
+
+    $this->artisan('beacon:transmit')->assertFailed();
+
+    expect(Cache::get('beaconx:composer:sent:' . md5('/beaconx-test/composer.lock')))->toBeNull();
 });

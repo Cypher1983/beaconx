@@ -119,6 +119,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Composer Lock File
+    |--------------------------------------------------------------------------
+    |
+    | The composer.lock whose production packages are reported as composer,
+    | for the hub to check against security advisories. Defaults to the
+    | application's own (base_path('composer.lock')).
+    |
+    */
+
+    'composer_lock' => env('WATCHTOWER_COMPOSER_LOCK'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Expected Cron Schedules
     |--------------------------------------------------------------------------
     |

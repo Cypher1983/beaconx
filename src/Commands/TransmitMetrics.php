@@ -7,6 +7,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use WatchTowerX\BeaconX\Beacon;
+use WatchTowerX\BeaconX\Metrics\ComposerMetrics;
 use WatchTowerX\BeaconX\Support\ThrottledLog;
 
 class TransmitMetrics extends Command
@@ -64,9 +65,15 @@ class TransmitMetrics extends Command
                 $request = $request->withoutVerifying();
             }
 
-            $response = $request->post($url, $beacon->emit());
+            $payload = $beacon->emit();
+            $response = $request->post($url, $payload);
 
             if ($response->successful()) {
+                // The hub has this package list: send only its hash until it changes
+                if (is_array($payload['composer']['packages'] ?? null) && is_string($payload['composer']['content_hash'] ?? null)) {
+                    ComposerMetrics::markSent($payload['composer']['content_hash']);
+                }
+
                 $this->info('📡 Signal received by WatchTowerX.');
                 return self::SUCCESS;
             }
