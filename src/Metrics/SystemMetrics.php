@@ -7,6 +7,7 @@ use WatchTowerX\BeaconX\Metrics\System\CpuInfo;
 use WatchTowerX\BeaconX\Metrics\System\DiskUsage;
 use WatchTowerX\BeaconX\Metrics\System\Iostat;
 use WatchTowerX\BeaconX\Metrics\System\MemInfo;
+use WatchTowerX\BeaconX\Metrics\System\OsUpdates;
 use WatchTowerX\BeaconX\Metrics\System\ProcNetDev;
 use WatchTowerX\BeaconX\Metrics\System\ProcStat;
 use WatchTowerX\BeaconX\Metrics\System\ProcUptime;
@@ -14,7 +15,8 @@ use WatchTowerX\BeaconX\Metrics\System\WindowsCim;
 
 /**
  * Host metrics: disk, memory, CPU, network, disk I/O and uptime, and the
- * host's size: CPU cores, total memory and disk size.
+ * host's size: CPU cores, total memory and disk size, and whether it waits
+ * for a reboot after updates.
  */
 class SystemMetrics
 {
@@ -43,7 +45,23 @@ class SystemMetrics
             'cpu_cores' => $this->getCpuCores(),
             'ram_total_mb' => $this->getRamTotalMb(),
             'disk_total_gb' => $this->getDiskTotalGb(),
+            'updates' => $this->getOsUpdates(),
         ];
+    }
+
+    /**
+     * Whether the OS waits for a reboot after updates, null where it cannot tell
+     *
+     * @return array{reboot_required: ?bool}
+     */
+    private function getOsUpdates(): array
+    {
+        try {
+            return OsUpdates::read();
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to check for a pending reboot', $e);
+            return ['reboot_required' => null];
+        }
     }
 
     /**
