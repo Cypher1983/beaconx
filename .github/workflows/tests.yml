@@ -42,11 +42,12 @@ jobs:
       # advisories, which newer Composer versions refuse to install. Clients
       # still run them, so allow laravel/framework for those jobs only. The
       # same applies to PHPUnit 10, the only PHPUnit Pest can use on PHP 8.1;
-      # it is test tooling that never ships to clients.
+      # it is test tooling that never ships to clients. Laravel 10 needs
+      # Carbon 2, and every Carbon 2 release has open advisories too.
       - name: Allow end-of-life Laravel versions
         if: matrix.laravel == '10' || matrix.laravel == '11'
         run: |
-          php -r '$f = "composer.json"; $j = json_decode(file_get_contents($f), true); $j["config"]["policy"]["advisories"]["ignore"] = ["laravel/framework", "phpunit/phpunit"]; file_put_contents($f, json_encode($j, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");'
+          php -r '$f = "composer.json"; $j = json_decode(file_get_contents($f), true); $j["config"]["policy"]["advisories"]["ignore"] = ["laravel/framework", "phpunit/phpunit", "nesbot/carbon"]; file_put_contents($f, json_encode($j, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");'
 
       - name: Install dependencies
         run: |
