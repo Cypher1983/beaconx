@@ -133,6 +133,7 @@ These settings have sensible defaults and rarely need changing:
 | `WATCHTOWER_ALLOW_INSECURE_HUB` | `false` | BeaconX refuses to transmit to a hub URL that does not start with `https://`, because the API token would travel in cleartext. Set to `true` only for a hub reached over a trusted network. |
 | `WATCHTOWER_DISK_PATH` | the application directory | A path on the disk reported as `system.disk`. By default BeaconX measures the disk your application lives on, which in a container is its mounted volume rather than the container's own filesystem. Point it elsewhere to watch another disk, e.g. where uploads are stored. |
 | `WATCHTOWER_CRON_DIR` | `storage/beaconx/cron` | Where `beaconx-cron` writes the status of the cron jobs it wraps, and where BeaconX reads them (see [Monitoring Cron Jobs](#monitoring-cron-jobs)). Set it in the cron job's environment too, since the wrapper does not read `.env`. |
+| `WATCHTOWER_COMPOSER_LOCK` | the application's `composer.lock` | The lock file whose installed packages are reported as `composer` (see [Installed Packages](#installed-packages-composer)). |
 
 ### Elevated Database Credentials (Optional but Recommended)
 
@@ -836,6 +837,15 @@ One entry in `jobs` per cron job wrapped with `beaconx-cron` or listed in `cron_
 - **Operating System:** PHP's OS family (`Windows`, `Linux`, `Darwin`, `BSD`, `Solaris` or `Unknown`). Explains why network I/O and disk I/O are 0 on Windows
 - **OS Name and Version:** The distribution's name (`os_name`, e.g. `Ubuntu`, `AlmaLinux`) and version without its codename (`os_version`, e.g. `24.04.1 LTS`, `8.10`), read from `/etc/os-release` on Linux (no shell or `lsb_release` needed); `Windows` and its build (e.g. `build 26100 (Windows Server 2025)`) on Windows. In a container this is the container image's OS. `null` where it cannot be read
 - **Kernel:** The kernel release from `php_uname('r')` (`kernel`, e.g. `6.8.0-49-generic`; `10.0` on Windows). `null` where `php_uname` is disabled
+
+### Installed Packages (`composer`)
+
+The application's installed Composer packages, so the hub can warn about packages with known security advisories:
+
+- **Content Hash:** The `content-hash` of `composer.lock` (`content_hash`), sent with every report; it changes whenever the locked packages do
+- **Packages:** The production packages from `composer.lock` (`packages`: `name` and `version`, sorted by name; `require-dev` packages are left out), at most 1000. Sent only when the content hash has changed since the hub last accepted the list, or once a day; otherwise `null`, so most reports stay small. `beacon:transmit` remembers an accepted list in your application cache (with the `array` driver it is sent every time)
+
+Both are `null` when `composer.lock` is missing or cannot be read. Only package names and versions are sent, never the lock file's sources, URLs or other contents.
 
 ## Security
 
