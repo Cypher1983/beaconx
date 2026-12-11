@@ -26,14 +26,17 @@ it('emits the payload shape the hub expects', function () {
         ->and($payload['meta']['collection_ms'])->toBeInt()->toBeGreaterThanOrEqual(0);
 
     // system
-    expect(array_keys($payload['system']))->toBe(['disk', 'ram', 'cpu', 'network', 'disk_io', 'uptime', 'load_avg'])
+    expect(array_keys($payload['system']))->toBe(['disk', 'ram', 'cpu', 'network', 'disk_io', 'uptime', 'load_avg', 'cpu_cores', 'ram_total_mb', 'disk_total_gb'])
         ->and($payload['system']['disk'])->toBeNumeric()
         ->and($payload['system']['ram'])->toBeNumeric()
         ->and($payload['system']['cpu'])->toBeFloat()
         ->and(array_keys($payload['system']['network']))->toBe(['rx', 'tx', 'interfaces'])
         ->and(array_keys($payload['system']['disk_io']))->toBe(['reads', 'writes', 'devices'])
         ->and($payload['system']['uptime'])->toBeInt()
-        ->and(array_keys($payload['system']['load_avg']))->toBe(['1m', '5m', '15m']);
+        ->and(array_keys($payload['system']['load_avg']))->toBe(['1m', '5m', '15m'])
+        ->and($payload['system']['cpu_cores'])->toBeInt()->toBeGreaterThan(0)
+        ->and($payload['system']['ram_total_mb'])->toBeInt()->toBeGreaterThan(0)
+        ->and($payload['system']['disk_total_gb'])->toBeFloat()->toBeGreaterThan(0);
 
     // workload
     expect(array_keys($payload['workload']))->toBe(['queue_driver', 'failed_jobs', 'pending_jobs', 'processed_today'])
@@ -42,10 +45,11 @@ it('emits the payload shape the hub expects', function () {
     // database (healthy SQLite)
     expect($payload['database']['status'])->toBe('healthy')
         ->and($payload['database']['driver'])->toBe('sqlite')
-        ->and($payload['database'])->toHaveCount(39);
+        ->and($payload['database'])->toHaveCount(40)
+        ->and($payload['database']['server_version'])->toMatch('/^3\.\d+/');
 
     // cache
-    expect(array_keys($payload['cache']))->toBe(['driver', 'size', 'hits', 'misses']);
+    expect(array_keys($payload['cache']))->toBe(['driver', 'size', 'hits', 'misses', 'server_version']);
 
     // performance
     expect(array_keys($payload['performance']))->toBe(['avg_response_time'])
@@ -66,10 +70,12 @@ it('emits the payload shape the hub expects', function () {
         ->and($payload['cron']['jobs'])->toBeArray();
 
     // runtime
-    expect(array_keys($payload['runtime']))->toBe(['php', 'laravel', 'os'])
+    expect(array_keys($payload['runtime']))->toBe(['php', 'laravel', 'os', 'os_name', 'os_version', 'kernel'])
         ->and($payload['runtime']['php'])->toBe(PHP_VERSION)
         ->and($payload['runtime']['laravel'])->toBe(app()->version())
-        ->and($payload['runtime']['os'])->toBe(PHP_OS_FAMILY);
+        ->and($payload['runtime']['os'])->toBe(PHP_OS_FAMILY)
+        ->and($payload['runtime']['os_name'])->toBeString()
+        ->and($payload['runtime']['kernel'])->toBe(php_uname('r'));
 
     expect(json_encode($payload))->not->toBeFalse();
 });

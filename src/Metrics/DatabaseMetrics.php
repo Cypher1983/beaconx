@@ -36,7 +36,7 @@ class DatabaseMetrics
         'mssql_sql_compilations_per_sec', 'mssql_tempdb_used_mb',
         'mssql_fragmented_indexes', 'replication_lag_seconds', 'binlog_disk_usage_mb',
         'size_mb', 'dead_tuples', 'unused_indexes', 'autovacuum_max_staleness_seconds',
-        'largest_tables',
+        'largest_tables', 'server_version',
     ];
 
     /** Metric keys whose value is a list, reported as [] rather than null */
@@ -114,6 +114,7 @@ class DatabaseMetrics
             $forcedCheckpointRatio = $this->replication->getDbForcedCheckpointRatio();
             $fragmentedIndexes = $this->remember('mssql_fragmented_indexes', fn () => $this->bufferIndex->getDbMssqlFragmentedIndexes()) ?? [];
             $mssqlCompilations = $this->sqlServer->getDbMssqlSqlCompilationsPerSec();
+            $serverVersion = $this->remember('server_version', fn () => $this->activity->getDbServerVersion());
 
             return [
                 'status' => 'healthy',
@@ -155,6 +156,7 @@ class DatabaseMetrics
                 'unused_indexes' => $unusedIndexes,
                 'autovacuum_max_staleness_seconds' => $autovacuumStaleness,
                 'largest_tables' => $largestTables,
+                'server_version' => $serverVersion,
             ];
         } catch (\Throwable $e) {
             return $this->unhealthy($e->getMessage(), 0.0);

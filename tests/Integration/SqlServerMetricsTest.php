@@ -15,7 +15,7 @@ it('collects every SQL Server metric without a warning', function () {
     [$db, $warnings] = collectDatabaseWithWarnings();
 
     expect($db['status'])->toBe('healthy', $db['error'] ?? '')
-        ->and($db)->toHaveCount(39)
+        ->and($db)->toHaveCount(40)
         ->and($warnings)->toBe([]);
 });
 
@@ -29,7 +29,7 @@ it('reports the metrics every SQL Server has', function (string $key) {
     'locks', 'connections_active', 'long_running_queries', 'waiting_queries',
     'size_mb', 'page_life_expectancy', 'mssql_buffer_cache_hit_ratio',
     'mssql_batch_requests_per_sec', 'mssql_sql_compilations_per_sec',
-    'mssql_tempdb_used_mb',
+    'mssql_tempdb_used_mb', 'server_version',
 ]);
 
 it('reports fragmented indexes as a list', function () {

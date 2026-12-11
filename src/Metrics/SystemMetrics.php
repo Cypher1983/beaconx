@@ -3,6 +3,7 @@
 namespace WatchTowerX\BeaconX\Metrics;
 
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
+use WatchTowerX\BeaconX\Metrics\System\CpuInfo;
 use WatchTowerX\BeaconX\Metrics\System\DiskUsage;
 use WatchTowerX\BeaconX\Metrics\System\Iostat;
 use WatchTowerX\BeaconX\Metrics\System\MemInfo;
@@ -12,7 +13,8 @@ use WatchTowerX\BeaconX\Metrics\System\ProcUptime;
 use WatchTowerX\BeaconX\Metrics\System\WindowsCim;
 
 /**
- * Host metrics: disk, memory, CPU, network, disk I/O and uptime.
+ * Host metrics: disk, memory, CPU, network, disk I/O and uptime, and the
+ * host's size: CPU cores, total memory and disk size.
  */
 class SystemMetrics
 {
@@ -22,7 +24,7 @@ class SystemMetrics
      * Windows RAM, CPU and uptime from one PowerShell call per report; null
      * off Windows or where PowerShell gives nothing (wmic is the fallback)
      *
-     * @var array{ram: ?float, cpu: ?float, uptime: ?int}|null
+     * @var array{ram: ?float, cpu: ?float, uptime: ?int, ram_total_mb: ?int}|null
      */
     private ?array $windowsCim = null;
 
@@ -38,7 +40,61 @@ class SystemMetrics
             'disk_io' => $this->getDiskIO(),
             'uptime' => $this->getUptime(),
             'load_avg' => $this->getLoadAverage(),
+            'cpu_cores' => $this->getCpuCores(),
+            'ram_total_mb' => $this->getRamTotalMb(),
+            'disk_total_gb' => $this->getDiskTotalGb(),
         ];
+    }
+
+    /**
+     * Logical CPUs, or null where they cannot be counted
+     */
+    private function getCpuCores(): ?int
+    {
+        try {
+            if (PHP_OS_FAMILY === 'Windows') {
+                // Set by Windows for every process
+                $cores = (int) getenv('NUMBER_OF_PROCESSORS');
+                return $cores > 0 ? $cores : null;
+            }
+
+            $cpuinfo = @file_get_contents('/proc/cpuinfo');
+            return $cpuinfo === false ? null : CpuInfo::cores($cpuinfo);
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to count CPU cores', $e);
+            return null;
+        }
+    }
+
+    /**
+     * Total memory in MB, or null where it cannot be read
+     */
+    private function getRamTotalMb(): ?int
+    {
+        try {
+            if (PHP_OS_FAMILY === 'Windows') {
+                return $this->windowsCim['ram_total_mb'] ?? null;
+            }
+
+            $meminfo = @file_get_contents('/proc/meminfo');
+            return $meminfo === false ? null : MemInfo::totalMb($meminfo);
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to get total memory', $e);
+            return null;
+        }
+    }
+
+    /**
+     * Size in GiB of the disk reported as system.disk, or null where it cannot be read
+     */
+    private function getDiskTotalGb(): ?float
+    {
+        try {
+            return DiskUsage::totalGb(DiskUsage::path());
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to get disk size', $e);
+            return null;
+        }
     }
 
     private function getDiskPercentage()

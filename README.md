@@ -383,6 +383,7 @@ Some system-level metrics require additional utilities that may not be present i
 - **Network I/O**: Requires `/proc/net/dev` access
 - **Disk I/O**: Requires `iostat` command
 - **System Uptime**: Reads `/proc/uptime` (always present on Linux, including containers)
+- **CPU Cores and Total Memory**: Read `/proc/cpuinfo` and `/proc/meminfo` (always present on Linux; in a container they describe the host)
 
 When these utilities are unavailable, BeaconX gracefully returns safe default values (typically `0`) without breaking functionality.
 
@@ -414,6 +415,7 @@ The official `php` images already include `ca-certificates`; images built from a
 | ------------------------ | ------------- | ------------------------------- |
 | **Application Identity** | ✅ Full       | Uses Laravel configuration      |
 | **Runtime Versions**     | ✅ Full       | PHP and Laravel versions        |
+| **OS Name and Version**  | ✅ Full       | `/etc/os-release`, `php_uname()` |
 | **Database Health**      | ✅ Full       | Laravel DB connections          |
 | **Cache Stats**          | ✅ Full       | Laravel cache facade            |
 | **File Permissions**     | ✅ Full       | Standard PHP file functions     |
@@ -426,6 +428,7 @@ The official `php` images already include `ca-certificates`; images built from a
 | **Network I/O**          | ⚠️ Limited    | Requires `/proc/net/dev` access |
 | **Disk I/O**             | ⚠️ Limited    | Requires `iostat` command       |
 | **System Uptime**        | ✅ Full       | `/proc/uptime`                  |
+| **Host Size**            | ✅ Full       | `/proc/cpuinfo`, `/proc/meminfo`, `disk_total_space()` |
 
 ## Laravel Multi-Tenancy Compatibility
 
@@ -710,6 +713,9 @@ BeaconX automatically gathers and transmits comprehensive health metrics across 
 - **Network I/O:** Bytes received (`rx`) and transmitted (`tx`) since boot, summed over every real interface, with a per-interface breakdown in `interfaces`. Loopback, container bridges (`docker*`, `veth*`, `br-*`), overlay networks and tunnels are left out, since their traffic is either local or already counted on a real interface. So are bonds, VLANs and host bridges (e.g. `bond0`, `eth0.100`, `br0`): their traffic is counted once, on the interfaces they sit on, as `/sys/class/net` records them. In a container this is the container's own interface
 - **Disk I/O:** Read (`reads`) and write (`writes`) operations per second from `iostat`, summed over every whole disk (`sd*`, `vd*`, `xvd*`, `nvme*n*`, `mmcblk*`), with a per-disk breakdown in `devices`. Partitions, RAID (`md*`), LVM (`dm-*`) and loop devices are left out, since their I/O is already counted on the disks beneath them
 - **System Uptime:** Seconds since system boot, from `/proc/uptime` on Linux (read directly, so it works where `shell_exec` is disabled); PowerShell `Get-CimInstance` on Windows (`wmic` where PowerShell is blocked). In a container this is the host's uptime
+- **CPU Cores:** Logical CPUs (`cpu_cores`), counted in `/proc/cpuinfo` on Linux (as `nproc --all`, without a shell); `NUMBER_OF_PROCESSORS` on Windows. In a container this is the host's CPUs, not a CPU limit. `null` where they cannot be counted
+- **Total Memory:** Memory in MB (`ram_total_mb`), `MemTotal` from `/proc/meminfo` on Linux; from the same PowerShell call as RAM usage on Windows. In a container this is the host's memory. `null` where it cannot be read
+- **Disk Size:** Size in GiB, as `df -h` counts (`disk_total_gb`), of the disk reported as Disk Usage. `null` where it cannot be read
 
 ### Application Workload
 
@@ -720,7 +726,7 @@ BeaconX automatically gathers and transmits comprehensive health metrics across 
 
 ### Database Health
 
-BeaconX collects 36 database metrics across MySQL/MariaDB, PostgreSQL, and SQL Server. Metrics marked with a driver badge are only populated for that driver; all others work cross-driver or degrade gracefully to `null`.
+BeaconX collects 37 database metrics across MySQL/MariaDB, PostgreSQL, and SQL Server. Metrics marked with a driver badge are only populated for that driver; all others work cross-driver or degrade gracefully to `null`.
 
 Deadlocks, MySQL slow queries and the SQL Server per-second counters are reported for the interval since the previous report: the server only keeps running totals, so BeaconX keeps the previous reading in the application's cache. They are `null` on the first report after installing (and after the cache is cleared), and always `null` with the `array` cache driver, which forgets everything between runs.
 
@@ -728,6 +734,7 @@ Deadlocks, MySQL slow queries and the SQL Server per-second counters are reporte
 - **Connection Status:** `healthy` / `unhealthy`. An unhealthy report adds an `error` message and keeps every other database key, with the metrics `null` (lists `[]`), so the payload has the same shape either way
 - **Query Latency (ms):** Round-trip time for a `SELECT 1` probe
 - **DB Size (MB):** Total database size in megabytes
+- **Server Version:** The database server's version as it reports it (`server_version`, e.g. `8.0.40`, `10.6.28-MariaDB`, `16.4 (Debian 16.4-1.pgdg120+1)`, `16.0.4135.4` for SQL Server), from one query cached like the schema-wide metrics
 
 #### Connections
 - **Active Connections:** Current open connections
@@ -789,6 +796,7 @@ Both count client sessions only: the server's own background work (MySQL replica
 - **Cache Driver:** Type of cache driver in use
 - **Cache Size:** Number of cached items
 - **Hit/Miss Rates:** Cache performance statistics
+- **Server Version:** The Redis (or Valkey) server version (`server_version`, e.g. `7.2.5`), from the same `INFO` call as the hit/miss counters; `null` for other cache drivers
 
 ### Application Performance
 
@@ -826,6 +834,8 @@ One entry in `jobs` per cron job wrapped with `beaconx-cron` or listed in `cron_
 - **PHP Version:** Current PHP version
 - **Laravel Version:** Current Laravel framework version
 - **Operating System:** PHP's OS family (`Windows`, `Linux`, `Darwin`, `BSD`, `Solaris` or `Unknown`). Explains why network I/O and disk I/O are 0 on Windows
+- **OS Name and Version:** The distribution's name (`os_name`, e.g. `Ubuntu`, `AlmaLinux`) and version without its codename (`os_version`, e.g. `24.04.1 LTS`, `8.10`), read from `/etc/os-release` on Linux (no shell or `lsb_release` needed); `Windows` and its build (e.g. `build 26100 (Windows Server 2025)`) on Windows. In a container this is the container image's OS. `null` where it cannot be read
+- **Kernel:** The kernel release from `php_uname('r')` (`kernel`, e.g. `6.8.0-49-generic`; `10.0` on Windows). `null` where `php_uname` is disabled
 
 ## Security
 
@@ -837,7 +847,7 @@ BeaconX includes comprehensive error handling for all metrics. If a metric canno
 
 ## Contributing
 
-BeaconX provides comprehensive monitoring across 36 database metrics and covers system, cache, security, session, and runtime telemetry. If you wish to extend the metrics gathered or add new monitoring features, please submit a PR to the internal watchtowerx/beaconx repository. The package is designed to be extensible while maintaining performance and security standards.
+BeaconX provides comprehensive monitoring across 37 database metrics and covers system, cache, security, session, and runtime telemetry. If you wish to extend the metrics gathered or add new monitoring features, please submit a PR to the internal watchtowerx/beaconx repository. The package is designed to be extensible while maintaining performance and security standards.
 
 ### Running the Tests
 

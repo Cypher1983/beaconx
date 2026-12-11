@@ -3,10 +3,38 @@
 namespace WatchTowerX\BeaconX\Metrics\Database;
 
 /**
- * Connections and query activity: connection counts and limits, aborted connections, thread cache, long-running, waiting and slow queries, idle-in-transaction connections, full table scans and temp tables written to disk.
+ * The server's version, and connections and query activity: connection counts and limits, aborted connections, thread cache, long-running, waiting and slow queries, idle-in-transaction connections, full table scans and temp tables written to disk.
  */
 class ConnectionActivityMetrics extends MetricGroup
 {
+    /** Longer than any version string a supported server reports */
+    private const SERVER_VERSION_MAX_LENGTH = 100;
+
+    /**
+     * The database server's version as it reports it: "8.0.40", "10.6.28-MariaDB",
+     * "16.4 (Debian 16.4-1.pgdg120+1)", "16.0.4135.4" (SQL Server), "3.45.1" (SQLite)
+     */
+    public function getDbServerVersion(): ?string
+    {
+        try {
+            $sql = match ($this->connections->monitorDriver()) {
+                'mysql', 'mariadb' => 'SELECT VERSION() AS v',
+                'pgsql' => "SELECT current_setting('server_version') AS v",
+                'sqlsrv' => "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)) AS v",
+                'sqlite' => 'SELECT sqlite_version() AS v',
+                default => null,
+            };
+            if ($sql === null) return null;
+
+            $version = trim((string) ($this->connections->monitorDb()->selectOne($sql)?->v ?? ''));
+
+            return $version === '' ? null : substr($version, 0, self::SERVER_VERSION_MAX_LENGTH);
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to get database server version', $e);
+            return null;
+        }
+    }
+
     public function getDbConnectionStats(): array
     {
         $default = ['active' => null, 'max' => null, 'used_pct' => null];

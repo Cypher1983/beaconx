@@ -27,7 +27,7 @@ The package integrates with Laravel via `BeaconServiceProvider`:
 - **`emit(): array`** - Runs every collector and returns the payload
 - **`Beacon::version(): ?string`** (static) - Installed package version from `Composer\InstalledVersions`, or null
 - Top-level keys: identity, meta, system, workload, database, cache, performance, security, logs, sessions, cron, runtime
-- `identity` is the plain `APP_NAME` string; report metadata (`collected_at` ISO 8601 UTC at collection start, `beaconx_version`, `hostname`, `environment`, `collection_ms`) lives in `meta`. `identity`, `meta` and `runtime` are built in `Beacon` itself
+- `identity` is the plain `APP_NAME` string; report metadata (`collected_at` ISO 8601 UTC at collection start, `beaconx_version`, `hostname`, `environment`, `collection_ms`) lives in `meta`. `identity`, `meta` and `runtime` are built in `Beacon` itself; `runtime.os_name`, `os_version` and `kernel` come from `Metrics\System\OsRelease::read()` (`/etc/os-release`, parsed by `OsRelease::parse()`, which tests call directly; `php_uname` on Windows and for the kernel)
 
 Every other key comes from a collector whose public `collect(): array` returns exactly that key's value:
 
@@ -88,6 +88,7 @@ Metrics span 9 categories. Key implementation details:
 Cross-platform collection with graceful fallbacks:
 - **Disk/RAM/CPU**: Windows reads RAM, CPU and uptime in one PowerShell `Get-CimInstance` call per report (`Metrics\System\WindowsCim`, run once at the start of `SystemMetrics::collect()`; tests call `parse()` directly), falling back to `wmic` per value where it gives nothing; Linux reads `/proc/meminfo` for RAM (parsed by `Metrics\System\MemInfo`, which tests call directly; `MemTotal - MemAvailable`, so no procps or `shell_exec` needed), and two `/proc/stat` snapshots 500 ms apart for CPU (parsed by `Metrics\System\ProcStat`, which tests call directly), falling back to load average per core where `/proc/stat` is missing
 - **Disk usage**: the disk holding `beacon.disk_path` (default `base_path()`, not `/`, so containers report their mounted volume), via `Metrics\System\DiskUsage`, which tests call directly
+- **Host size**: `cpu_cores` (Linux: `/proc/cpuinfo`, parsed by `Metrics\System\CpuInfo`, which tests call directly; Windows: `NUMBER_OF_PROCESSORS`), `ram_total_mb` (`MemInfo::totalMb()`; Windows: `ram_total_mb` from the same CIM call) and `disk_total_gb` (`DiskUsage::totalGb()`, GiB, the disk of `system.disk`); `null` where unreadable
 - **Load average**: `load_avg` (`1m`, `5m`, `15m`) from `sys_getloadavg()`; null values on Windows
 - **Network/Disk I/O**: Linux only (uses `/proc/net/dev` and `iostat`); returns 0 on Windows. Network `rx`/`tx` are bytes since boot summed over real interfaces, with a per-interface `interfaces` list; `Metrics\System\ProcNetDev` (tested directly) parses the file and leaves out loopback and virtual interfaces, plus interfaces stacked on a real one (bond, VLAN, bridge), found through the `lower_*` links `ProcNetDev::lowerDevices()` reads from `/sys/class/net`. Disk I/O `reads`/`writes` are per second, summed over whole disks, with a per-disk `devices` list; `Metrics\System\Iostat` (tested directly) parses `iostat -dx`, finds `r/s` and `w/s` by header name and leaves out partitions, RAID, LVM and loop devices
 - **Uptime**: Linux reads `/proc/uptime` directly (parsed by `Metrics\System\ProcUptime`, which tests call directly; no `shell_exec`); Windows uses CIM (`(Get-Date) - LastBootUpTime` in PowerShell, so no timezone conversion), or `wmic os get LastBootUpTime` with its UTC offset applied
@@ -105,11 +106,12 @@ Cross-platform collection with graceful fallbacks:
   - PostgreSQL: `pg_locks`
   - SQL Server: `sys.dm_tran_locks` (with permission error handling)
   - Optional elevated credentials: Queries on separate `system_db_connection`
+- **Server version**: `server_version` from `ConnectionActivityMetrics::getDbServerVersion()` (`VERSION()`, PostgreSQL `server_version`, SQL Server `SERVERPROPERTY('ProductVersion')`, SQLite `sqlite_version()`), cached with `remember()`; in every driver's non-null integration list
 - **Long-running and waiting queries** count client sessions only, never server background work: MySQL leaves out server threads (`system user`, `event_scheduler`, binlog dump), PostgreSQL filters `backend_type = 'client backend'`, SQL Server joins `sys.dm_exec_sessions` on `is_user_process = 1`. Integration tests assert an idle server reports `0`
 
 ### Cache Stats
 - Driver detection from `config('cache.default')`
-- Redis-aware: Uses `RedisStore` instanceof check to get hits/misses
+- Redis-aware: Uses `RedisStore` instanceof check to get hits/misses, and `server_version` from the same `INFO` (`CacheMetrics::redisVersion()`, tested directly; `null` for other drivers)
 - Degrades gracefully for file/array drivers
 
 ### Optional Features
