@@ -361,6 +361,8 @@ Does NOT transmit file contents.
 
 `security.exposed_files` comes from `Metrics\Security\ExposedFiles` (tested directly): `env_mode` (`.env` permissions as `"0640"`, null on Windows or without `.env`), `env_world_readable`, and `public_files`, the risky names directly in `public_path()` (`.env*`, `RISKY_NAMES`, `RISKY_SUFFIXES`; one `scandir`, not recursive, at most `MAX_FILES`). It never reads a file's contents.
 
+`security.listening_ports` comes from `Metrics\System\ProcNetTcp` (tests call `listening()`, `address()` and `readUnder()` with a temp root directly): LISTEN (`0A`) sockets of `/proc/net/tcp` and `tcp6`, the kernel's little-endian hex addresses decoded with `inet_ntop`, loopback left out, unique `{address, port}` sorted by port, at most `MAX_PORTS`. Null on Windows or without `/proc`.
+
 ### Permission Isolation
 Supports separate monitoring user with minimal elevated privileges. Gracefully handles permission errors without breaking transmission.
 

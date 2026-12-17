@@ -138,3 +138,17 @@ it('reports risky files in the public directory', function () {
         unlink($file);
     }
 });
+
+it('reports the listening ports, or null on Windows', function () {
+    $ports = metric('security.listening_ports');
+
+    if (PHP_OS_FAMILY === 'Windows') {
+        expect($ports)->toBeNull();
+
+        return;
+    }
+
+    // Sockets come and go on a CI runner, so only the shape is fixed
+    expect($ports)->toBeArray()
+        ->each(fn ($port) => $port->toHaveKeys(['address', 'port']));
+});
