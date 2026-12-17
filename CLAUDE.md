@@ -357,6 +357,8 @@ Does NOT transmit file contents.
 
 `security.php_config` sends php.ini switches (`expose_php`, `display_errors`, `allow_url_include`, `allow_url_fopen`) as booleans through `SecurityMetrics::iniSwitch()` (tested directly), whether `open_basedir` is set, and `sapi`: the beacon runs from the CLI, whose php.ini can differ from the web server's, so the hub must weigh `display_errors` with it. `security.session_config` sends Laravel's session cookie settings (`driver`, `secure` (null when unset), `http_only`, `same_site`, `encrypt`, `lifetime`, `expire_on_close`), never the cookie name or contents. Both fall back to the same keys with null values.
 
+`security.exposed_files` comes from `Metrics\Security\ExposedFiles` (tested directly): `env_mode` (`.env` permissions as `"0640"`, null on Windows or without `.env`), `env_world_readable`, and `public_files`, the risky names directly in `public_path()` (`.env*`, `RISKY_NAMES`, `RISKY_SUFFIXES`; one `scandir`, not recursive, at most `MAX_FILES`). It never reads a file's contents.
+
 ### Permission Isolation
 Supports separate monitoring user with minimal elevated privileges. Gracefully handles permission errors without breaking transmission.
 

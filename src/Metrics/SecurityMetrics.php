@@ -3,10 +3,12 @@
 namespace WatchTowerX\BeaconX\Metrics;
 
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
+use WatchTowerX\BeaconX\Metrics\Security\ExposedFiles;
 
 /**
  * SSL certificate expiry, critical file permissions, debug and maintenance mode,
- * and the PHP and session settings that weaken an application.
+ * the PHP and session settings that weaken an application, and files that give
+ * its secrets away.
  */
 class SecurityMetrics
 {
@@ -25,6 +27,7 @@ class SecurityMetrics
             'maintenance_mode' => $this->isInMaintenanceMode(),
             'php_config' => $this->getPhpConfig(),
             'session_config' => $this->getSessionConfig(),
+            'exposed_files' => $this->getExposedFiles(),
         ];
     }
 
@@ -165,6 +168,30 @@ class SecurityMetrics
             $this->warn('BeaconX: Failed to read session settings', $e);
 
             return array_fill_keys(['driver', 'secure', 'http_only', 'same_site', 'encrypt', 'lifetime', 'expire_on_close'], null);
+        }
+    }
+
+    /**
+     * Whether other users on the server can read `.env` (its mode, e.g.
+     * "0644", and the world-readable bit; null on Windows or for a missing
+     * `.env`), and the risky files directly in `public/`. Never reads a file.
+     *
+     * @return array{env_mode: ?string, env_world_readable: ?bool, public_files: ?list<string>}
+     */
+    private function getExposedFiles(): array
+    {
+        try {
+            $mode = ExposedFiles::mode(base_path('.env'));
+
+            return [
+                'env_mode' => $mode,
+                'env_world_readable' => ExposedFiles::worldReadable($mode),
+                'public_files' => ExposedFiles::publicFiles(public_path()),
+            ];
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to check exposed files', $e);
+
+            return ['env_mode' => null, 'env_world_readable' => null, 'public_files' => null];
         }
     }
 

@@ -1,5 +1,7 @@
 <?php
 
+use WatchTowerX\BeaconX\Metrics\Security\ExposedFiles;
+
 it('reports no SSL expiry for plain HTTP or a missing host', function (?string $url) {
     config(['app.url' => $url]);
 
@@ -115,4 +117,24 @@ it('reports an unset secure flag and same-site policy as null', function () {
         ->secure->toBeNull()
         ->same_site->toBeNull()
         ->http_only->toBeFalse();
+});
+
+it('reports whether .env is readable by every user', function () {
+    $exposed = metric('security.exposed_files');
+    $mode = ExposedFiles::mode(base_path('.env'));
+
+    expect($exposed['env_mode'])->toBe($mode)
+        ->and($exposed['env_world_readable'])->toBe(ExposedFiles::worldReadable($mode));
+});
+
+it('reports risky files in the public directory', function () {
+    $file = public_path('backup.sql');
+    @mkdir(public_path(), 0o777, true);
+    file_put_contents($file, '');
+
+    try {
+        expect(metric('security.exposed_files')['public_files'])->toContain('backup.sql');
+    } finally {
+        unlink($file);
+    }
 });
