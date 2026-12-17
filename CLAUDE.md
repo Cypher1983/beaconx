@@ -78,6 +78,7 @@ Each metric method is wrapped in try/catch and returns a safe default (0, null, 
 - `log_throttle_minutes` - Minutes before the same warning or transmit error is logged again (from `WATCHTOWER_LOG_THROTTLE`, default 60; 0 disables)
 - `heavy_metrics_ttl` - Minutes to cache schema-wide metrics (from `WATCHTOWER_HEAVY_METRICS_TTL`, default 15; 0 disables)
 - `check_os_updates` - Count pending OS updates with `dnf --cacheonly check-update` on dnf systems, cached 6 h (from `WATCHTOWER_CHECK_OS_UPDATES`, default false)
+- `check_ssh` - Report the SSH server's login settings as `security.ssh` (from `WATCHTOWER_CHECK_SSH`, default false)
 - `retries` - Times `beacon:transmit` retries an unreachable hub, 5xx or 429 (from `WATCHTOWER_RETRIES`, default 2; 0 disables)
 - `cron_dir` - Directory of `beaconx-cron` status files (from `WATCHTOWER_CRON_DIR`, default `storage/beaconx/cron`)
 - `cron_jobs` - Expected schedule of each wrapped cron job, for `overdue` (array in the config file, no env var; default empty)
@@ -362,6 +363,8 @@ Does NOT transmit file contents.
 `security.exposed_files` comes from `Metrics\Security\ExposedFiles` (tested directly): `env_mode` (`.env` permissions as `"0640"`, null on Windows or without `.env`), `env_world_readable`, and `public_files`, the risky names directly in `public_path()` (`.env*`, `RISKY_NAMES`, `RISKY_SUFFIXES`; one `scandir`, not recursive, at most `MAX_FILES`). It never reads a file's contents.
 
 `security.listening_ports` comes from `Metrics\System\ProcNetTcp` (tests call `listening()`, `address()` and `readUnder()` with a temp root directly): LISTEN (`0A`) sockets of `/proc/net/tcp` and `tcp6`, the kernel's little-endian hex addresses decoded with `inet_ntop`, loopback left out, unique `{address, port}` sorted by port, at most `MAX_PORTS`. Null on Windows or without `/proc`.
+
+`security.ssh` (only with `beacon.check_ssh`) comes from `Metrics\System\SshdConfig` (tests call `parse()` and `readUnder()` with a temp root directly): `permit_root_login`, `password_authentication` and `port` from `/etc/ssh/sshd_config` as sshd reads it (keywords in any case, first value wins, `Include` globs read in place, sorted, relative to `/etc/ssh`, at most `MAX_INCLUDE_DEPTH` deep; nothing after a `Match` line, which in an included file ends with that file), OpenSSH's defaults for unset settings. Null when off, on Windows or without a readable `sshd_config`.
 
 ### Permission Isolation
 Supports separate monitoring user with minimal elevated privileges. Gracefully handles permission errors without breaking transmission.

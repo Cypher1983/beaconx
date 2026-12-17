@@ -5,11 +5,12 @@ namespace WatchTowerX\BeaconX\Metrics;
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 use WatchTowerX\BeaconX\Metrics\Security\ExposedFiles;
 use WatchTowerX\BeaconX\Metrics\System\ProcNetTcp;
+use WatchTowerX\BeaconX\Metrics\System\SshdConfig;
 
 /**
  * SSL certificate expiry, critical file permissions, debug and maintenance mode,
  * the PHP and session settings that weaken an application, files that give its
- * secrets away, and the TCP ports the host listens on.
+ * secrets away, the TCP ports the host listens on, and its SSH login settings.
  */
 class SecurityMetrics
 {
@@ -30,6 +31,7 @@ class SecurityMetrics
             'session_config' => $this->getSessionConfig(),
             'exposed_files' => $this->getExposedFiles(),
             'listening_ports' => $this->getListeningPorts(),
+            'ssh' => $this->getSshConfig(),
         ];
     }
 
@@ -214,6 +216,26 @@ class SecurityMetrics
             return ProcNetTcp::readUnder();
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to read listening ports', $e);
+            return null;
+        }
+    }
+
+    /**
+     * The OpenSSH server's login settings, only when beacon.check_ssh is on.
+     * Null when off, on Windows, or where sshd_config cannot be read.
+     *
+     * @return array{permit_root_login: string, password_authentication: bool, port: int}|null
+     */
+    private function getSshConfig(): ?array
+    {
+        if (!config('beacon.check_ssh') || PHP_OS_FAMILY === 'Windows') {
+            return null;
+        }
+
+        try {
+            return SshdConfig::readUnder();
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to read sshd_config', $e);
             return null;
         }
     }
