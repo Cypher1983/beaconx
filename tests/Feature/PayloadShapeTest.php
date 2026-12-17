@@ -57,11 +57,13 @@ it('emits the payload shape the hub expects', function () {
         ->and($payload['performance']['avg_response_time'])->toBeNumeric();
 
     // security
-    expect(array_keys($payload['security']))->toBe(['ssl_expiry', 'file_permissions', 'debug_mode', 'maintenance_mode', 'php_config', 'session_config'])
+    expect(array_keys($payload['security']))->toBe(['ssl_expiry', 'file_permissions', 'debug_mode', 'maintenance_mode', 'php_config', 'session_config', 'exposed_files'])
         ->and($payload['security']['debug_mode'])->toBeTrue()
         ->and($payload['security']['maintenance_mode'])->toBeFalse()
         ->and(array_keys($payload['security']['php_config']))->toBe(['sapi', 'expose_php', 'display_errors', 'allow_url_include', 'allow_url_fopen', 'open_basedir'])
-        ->and(array_keys($payload['security']['session_config']))->toBe(['driver', 'secure', 'http_only', 'same_site', 'encrypt', 'lifetime', 'expire_on_close']);
+        ->and(array_keys($payload['security']['session_config']))->toBe(['driver', 'secure', 'http_only', 'same_site', 'encrypt', 'lifetime', 'expire_on_close'])
+        ->and(array_keys($payload['security']['exposed_files']))->toBe(['env_mode', 'env_world_readable', 'public_files'])
+        ->and($payload['security']['exposed_files']['public_files'])->toBeArray();
 
     // logs, sessions
     expect($payload['logs'])->toBeArray()
