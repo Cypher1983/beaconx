@@ -355,6 +355,8 @@ Does NOT transmit file contents.
 ### Configuration Flags
 `security.debug_mode` (`APP_DEBUG`) and `security.maintenance_mode` (`app()->isDownForMaintenance()`) are sent as booleans only.
 
+`security.php_config` sends php.ini switches (`expose_php`, `display_errors`, `allow_url_include`, `allow_url_fopen`) as booleans through `SecurityMetrics::iniSwitch()` (tested directly), whether `open_basedir` is set, and `sapi`: the beacon runs from the CLI, whose php.ini can differ from the web server's, so the hub must weigh `display_errors` with it. `security.session_config` sends Laravel's session cookie settings (`driver`, `secure` (null when unset), `http_only`, `same_site`, `encrypt`, `lifetime`, `expire_on_close`), never the cookie name or contents. Both fall back to the same keys with null values.
+
 ### Permission Isolation
 Supports separate monitoring user with minimal elevated privileges. Gracefully handles permission errors without breaking transmission.
 

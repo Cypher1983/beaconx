@@ -48,3 +48,71 @@ it('reports maintenance mode', function () {
         $this->app->maintenanceMode()->deactivate();
     }
 });
+
+it('reports the PHP settings that weaken an application', function () {
+    $config = metric('security.php_config');
+
+    expect(array_keys($config))->toBe(['sapi', 'expose_php', 'display_errors', 'allow_url_include', 'allow_url_fopen', 'open_basedir'])
+        ->and($config['sapi'])->toBe(PHP_SAPI)
+        ->and($config['allow_url_include'])->toBe(filter_var(ini_get('allow_url_include'), FILTER_VALIDATE_BOOLEAN))
+        ->and($config['open_basedir'])->toBe(ini_get('open_basedir') !== '');
+});
+
+it('follows a php.ini switch changed at runtime', function () {
+    $before = ini_get('display_errors');
+
+    try {
+        ini_set('display_errors', '0');
+        expect(metric('security.php_config')['display_errors'])->toBeFalse();
+
+        ini_set('display_errors', 'stderr');
+        expect(metric('security.php_config')['display_errors'])->toBeTrue();
+    } finally {
+        ini_set('display_errors', $before);
+    }
+});
+
+it('reads php.ini switches as booleans', function (string|false $value, ?bool $expected) {
+    expect(\WatchTowerX\BeaconX\Metrics\SecurityMetrics::iniSwitch($value))->toBe($expected);
+})->with([
+    'one' => ['1', true],
+    'On' => ['On', true],
+    'yes' => ['yes', true],
+    'stderr' => ['stderr', true],
+    'stdout' => ['STDOUT', true],
+    'empty' => ['', false],
+    'zero' => ['0', false],
+    'Off' => ['Off', false],
+    'no such setting' => [false, null],
+]);
+
+it('reports how Laravel sets the session cookie', function () {
+    config([
+        'session.driver' => 'database',
+        'session.secure' => true,
+        'session.http_only' => true,
+        'session.same_site' => 'Lax',
+        'session.encrypt' => false,
+        'session.lifetime' => '120',
+        'session.expire_on_close' => false,
+    ]);
+
+    expect(metric('security.session_config'))->toBe([
+        'driver' => 'database',
+        'secure' => true,
+        'http_only' => true,
+        'same_site' => 'lax',
+        'encrypt' => false,
+        'lifetime' => 120,
+        'expire_on_close' => false,
+    ]);
+});
+
+it('reports an unset secure flag and same-site policy as null', function () {
+    config(['session.secure' => null, 'session.same_site' => null, 'session.http_only' => false]);
+
+    expect(metric('security.session_config'))
+        ->secure->toBeNull()
+        ->same_site->toBeNull()
+        ->http_only->toBeFalse();
+});

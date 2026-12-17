@@ -5,11 +5,15 @@ namespace WatchTowerX\BeaconX\Metrics;
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 
 /**
- * SSL certificate expiry, critical file permissions, debug and maintenance mode.
+ * SSL certificate expiry, critical file permissions, debug and maintenance mode,
+ * and the PHP and session settings that weaken an application.
  */
 class SecurityMetrics
 {
     use LogsThrottledWarnings;
+
+    /** The php.ini switches reported as booleans, under their own names. */
+    private const PHP_SWITCHES = ['expose_php', 'display_errors', 'allow_url_include', 'allow_url_fopen'];
 
     public function collect(): array
     {
@@ -19,6 +23,8 @@ class SecurityMetrics
             // Debug mode in production exposes stack traces and environment details
             'debug_mode' => (bool) config('app.debug'),
             'maintenance_mode' => $this->isInMaintenanceMode(),
+            'php_config' => $this->getPhpConfig(),
+            'session_config' => $this->getSessionConfig(),
         ];
     }
 
@@ -102,5 +108,83 @@ class SecurityMetrics
             $this->warn('BeaconX: Failed to check maintenance mode', $e);
             return null;
         }
+    }
+
+    /**
+     * PHP settings that weaken an application, as this process sees them.
+     * beacon:transmit runs from the CLI, whose php.ini can differ from the web
+     * server's (display_errors above all), so `sapi` says which one was read.
+     * Every value is null where it cannot be read.
+     *
+     * @return array{sapi: ?string, expose_php: ?bool, display_errors: ?bool, allow_url_include: ?bool, allow_url_fopen: ?bool, open_basedir: ?bool}
+     */
+    private function getPhpConfig(): array
+    {
+        $config = ['sapi' => null] + array_fill_keys(self::PHP_SWITCHES, null) + ['open_basedir' => null];
+
+        try {
+            $config['sapi'] = PHP_SAPI;
+
+            foreach (self::PHP_SWITCHES as $setting) {
+                $config[$setting] = self::iniSwitch(ini_get($setting));
+            }
+
+            $basedir = ini_get('open_basedir');
+            $config['open_basedir'] = $basedir === false ? null : trim($basedir) !== '';
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to read PHP settings', $e);
+        }
+
+        return $config;
+    }
+
+    /**
+     * How Laravel sets the session cookie (config/session.php), which applies
+     * whatever SAPI reads it. `secure` is null when SESSION_SECURE_COOKIE is
+     * not set, so the cookie is sent over plain http too. Every value is null
+     * where it cannot be read.
+     *
+     * @return array{driver: ?string, secure: ?bool, http_only: ?bool, same_site: ?string, encrypt: ?bool, lifetime: ?int, expire_on_close: ?bool}
+     */
+    private function getSessionConfig(): array
+    {
+        try {
+            $secure = config('session.secure');
+            $sameSite = config('session.same_site');
+
+            return [
+                'driver' => is_string(config('session.driver')) ? config('session.driver') : null,
+                'secure' => $secure === null ? null : (bool) $secure,
+                'http_only' => (bool) config('session.http_only', true),
+                'same_site' => is_string($sameSite) && $sameSite !== '' ? strtolower($sameSite) : null,
+                'encrypt' => (bool) config('session.encrypt', false),
+                'lifetime' => is_numeric(config('session.lifetime')) ? (int) config('session.lifetime') : null,
+                'expire_on_close' => (bool) config('session.expire_on_close', false),
+            ];
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to read session settings', $e);
+
+            return array_fill_keys(['driver', 'secure', 'http_only', 'same_site', 'encrypt', 'lifetime', 'expire_on_close'], null);
+        }
+    }
+
+    /**
+     * A php.ini switch as a boolean: "1", "On", "yes" and display_errors'
+     * "stdout"/"stderr" are on; "", "0", "Off" are off; false (no such
+     * setting) is null.
+     */
+    public static function iniSwitch(string|false $value): ?bool
+    {
+        if ($value === false) {
+            return null;
+        }
+
+        $value = strtolower(trim($value));
+
+        if (in_array($value, ['stdout', 'stderr'], true)) {
+            return true;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? false;
     }
 }

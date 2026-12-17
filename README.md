@@ -811,6 +811,8 @@ Both count client sessions only: the server's own background work (MySQL replica
 - **File Permissions:** Read/write access for critical files (.env, storage, cache directories)
 - **Debug Mode:** `true` when `APP_DEBUG` is on. Alert on this in production: debug pages expose stack traces and environment details
 - **Maintenance Mode:** `true` while the application is down via `php artisan down` (`null` if it cannot be determined)
+- **PHP Settings (`php_config`):** `expose_php`, `display_errors`, `allow_url_include` and `allow_url_fopen` as booleans, `open_basedir` as whether one is set, and `sapi`, the PHP the values were read from. `beacon:transmit` runs from the command line, whose `php.ini` can differ from the web server's (`display_errors` is often on for the CLI only), so read them with `sapi` in mind. `null` where a value cannot be read
+- **Session Cookie (`session_config`):** How Laravel sets its session cookie, from `config/session.php`: `driver`, `secure` (`null` when `SESSION_SECURE_COOKIE` is not set, so the cookie also travels over plain http), `http_only`, `same_site` (lower case, `null` when unset), `encrypt`, `lifetime` (minutes) and `expire_on_close`. Never the cookie's name or any session contents
 
 ### Operational Metrics
 
