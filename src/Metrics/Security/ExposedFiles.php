@@ -42,6 +42,8 @@ class ExposedFiles
             return null;
         }
 
+        // PHP caches stat results; read the permissions as they are now.
+        clearstatcache(true, $path);
         $perms = @fileperms($path);
 
         return $perms === false ? null : self::modeString($perms);
