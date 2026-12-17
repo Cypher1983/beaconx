@@ -4,11 +4,12 @@ namespace WatchTowerX\BeaconX\Metrics;
 
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 use WatchTowerX\BeaconX\Metrics\Security\ExposedFiles;
+use WatchTowerX\BeaconX\Metrics\System\ProcNetTcp;
 
 /**
  * SSL certificate expiry, critical file permissions, debug and maintenance mode,
- * the PHP and session settings that weaken an application, and files that give
- * its secrets away.
+ * the PHP and session settings that weaken an application, files that give its
+ * secrets away, and the TCP ports the host listens on.
  */
 class SecurityMetrics
 {
@@ -28,6 +29,7 @@ class SecurityMetrics
             'php_config' => $this->getPhpConfig(),
             'session_config' => $this->getSessionConfig(),
             'exposed_files' => $this->getExposedFiles(),
+            'listening_ports' => $this->getListeningPorts(),
         ];
     }
 
@@ -192,6 +194,27 @@ class SecurityMetrics
             $this->warn('BeaconX: Failed to check exposed files', $e);
 
             return ['env_mode' => null, 'env_world_readable' => null, 'public_files' => null];
+        }
+    }
+
+    /**
+     * The TCP ports this host (or container) listens on for other hosts, from
+     * /proc/net/tcp and tcp6, as {address, port}; loopback left out. Null on
+     * Windows or where /proc cannot be read.
+     *
+     * @return list<array{address: string, port: int}>|null
+     */
+    private function getListeningPorts(): ?array
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            return null;
+        }
+
+        try {
+            return ProcNetTcp::readUnder();
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to read listening ports', $e);
+            return null;
         }
     }
 

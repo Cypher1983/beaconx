@@ -28,6 +28,31 @@ class ProcNetTcp
     /** Bytes in each 32-bit word the kernel writes in its own order */
     private const WORD_BYTES = 4;
 
+    /** The socket tables under a root ("" for the real one; tests pass a temp dir) */
+    private const TABLES = ['/proc/net/tcp', '/proc/net/tcp6'];
+
+    /**
+     * The non-loopback listening sockets of this host, or null where no
+     * socket table can be read (Windows, or /proc not mounted).
+     *
+     * @return list<array{address: string, port: int}>|null
+     */
+    public static function readUnder(string $root = ''): ?array
+    {
+        $contents = [];
+
+        foreach (self::TABLES as $table) {
+            $path = $root . $table;
+            $content = is_readable($path) ? @file_get_contents($path) : false;
+
+            if (is_string($content)) {
+                $contents[] = $content;
+            }
+        }
+
+        return $contents === [] ? null : self::listening(...$contents);
+    }
+
     /**
      * The non-loopback listening sockets in one or more /proc/net/tcp* files'
      * contents, as {address, port}, unique, sorted by port then address.

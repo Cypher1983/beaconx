@@ -49,3 +49,16 @@ it('lists nothing from contents it cannot use', function (string $contents) {
     'header only' => "  sl  local_address rem_address   st\n",
     'garbage' => "not a socket table\n",
 ]);
+
+it('reads the socket tables under a root', function () {
+    $root = sys_get_temp_dir() . '/bx-proc-' . uniqid();
+    mkdir("{$root}/proc/net", 0o777, true);
+    file_put_contents("{$root}/proc/net/tcp", "  sl  local_address rem_address   st\n   0: 00000000:0050 00000000:0000 0A 0\n");
+
+    try {
+        expect(ProcNetTcp::readUnder($root))->toBe([['address' => '0.0.0.0', 'port' => 80]])
+            ->and(ProcNetTcp::readUnder("{$root}/missing"))->toBeNull();
+    } finally {
+        (new \Illuminate\Filesystem\Filesystem())->deleteDirectory($root);
+    }
+});
