@@ -132,6 +132,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | npm Lock File
+    |--------------------------------------------------------------------------
+    |
+    | The package-lock.json whose production packages are reported as npm,
+    | for the hub to check against security advisories. Defaults to the
+    | application's own (base_path('package-lock.json')).
+    |
+    */
+
+    'npm_lock' => env('WATCHTOWER_NPM_LOCK'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Expected Cron Schedules
     |--------------------------------------------------------------------------
     |
