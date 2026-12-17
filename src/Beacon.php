@@ -8,6 +8,7 @@ use WatchTowerX\BeaconX\Metrics\ComposerMetrics;
 use WatchTowerX\BeaconX\Metrics\CronMetrics;
 use WatchTowerX\BeaconX\Metrics\DatabaseMetrics;
 use WatchTowerX\BeaconX\Metrics\LogMetrics;
+use WatchTowerX\BeaconX\Metrics\NpmMetrics;
 use WatchTowerX\BeaconX\Metrics\PerformanceMetrics;
 use WatchTowerX\BeaconX\Metrics\SecurityMetrics;
 use WatchTowerX\BeaconX\Metrics\SessionMetrics;
@@ -49,6 +50,7 @@ class Beacon
                 ...OsRelease::read(),
             ],
             'composer' => (new ComposerMetrics())->collect(),
+            'npm' => (new NpmMetrics())->collect(),
         ];
 
         $payload['meta']['collection_ms'] = (int) round((hrtime(true) - $start) / 1e6);

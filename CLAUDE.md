@@ -26,7 +26,7 @@ The package integrates with Laravel via `BeaconServiceProvider`:
 `src/Beacon.php` assembles the payload and has two public methods:
 - **`emit(): array`** - Runs every collector and returns the payload
 - **`Beacon::version(): ?string`** (static) - Installed package version from `Composer\InstalledVersions`, or null
-- Top-level keys: identity, meta, system, workload, database, cache, performance, security, logs, sessions, cron, runtime, composer
+- Top-level keys: identity, meta, system, workload, database, cache, performance, security, logs, sessions, cron, runtime, composer, npm
 - `identity` is the plain `APP_NAME` string; report metadata (`collected_at` ISO 8601 UTC at collection start, `beaconx_version`, `hostname`, `environment`, `collection_ms`) lives in `meta`. `identity`, `meta` and `runtime` are built in `Beacon` itself; `runtime.os_name`, `os_version` and `kernel` come from `Metrics\System\OsRelease::read()` (`/etc/os-release`, parsed by `OsRelease::parse()`, which tests call directly; `php_uname` on Windows and for the kernel)
 
 Every other key comes from a collector whose public `collect(): array` returns exactly that key's value:
@@ -43,6 +43,7 @@ Every other key comes from a collector whose public `collect(): array` returns e
 | `sessions` | `Metrics\SessionMetrics` |
 | `cron` | `Metrics\CronMetrics` |
 | `composer` | `Metrics\ComposerMetrics` (`content_hash` always; `packages` from `Metrics\Composer\ComposerLock::parse()`, tested directly, only when the hash differs from the one `beacon:transmit` stored via `ComposerMetrics::markSent()` after a successful report, which expires after 24 hours) |
+| `npm` | `Metrics\NpmMetrics` (the same scheme as `composer`: `content_hash`, a SHA-256 of `package-lock.json`, always; `packages` from `Metrics\Npm\NpmLock::parse()`, tested directly, production packages of lockfile v1–v3 without dev, devOptional, links or non-registry versions, only when the hash differs from the one `NpmMetrics::markSent()` stored, which expires after 24 hours) |
 
 `DatabaseMetrics::collect()` runs the health check, then assembles the database keys from six `Metrics\Database\*` groups that extend `MetricGroup` (shared `MonitorConnections` + warnings): `ConnectionActivityMetrics`, `TransactionLockMetrics`, `StorageMetrics`, `BufferIndexMetrics`, `ReplicationPostgresMetrics`, `SqlServerCounterMetrics`.
 
@@ -82,6 +83,7 @@ Each metric method is wrapped in try/catch and returns a safe default (0, null, 
 - `cron_jobs` - Expected schedule of each wrapped cron job, for `overdue` (array in the config file, no env var; default empty)
 - `disk_path` - Path on the disk reported as `system.disk` (from `WATCHTOWER_DISK_PATH`, default the application directory, `base_path()`)
 - `composer_lock` - The `composer.lock` reported as `composer` (from `WATCHTOWER_COMPOSER_LOCK`, default `base_path('composer.lock')`)
+- `npm_lock` - The `package-lock.json` reported as `npm` (from `WATCHTOWER_NPM_LOCK`, default `base_path('package-lock.json')`)
 
 ## Metric Collection Strategy
 

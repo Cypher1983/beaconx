@@ -12,7 +12,7 @@ it('emits the payload shape the hub expects', function () {
 
     expect(array_keys($payload))->toBe([
         'identity', 'meta', 'system', 'workload', 'database', 'cache',
-        'performance', 'security', 'logs', 'sessions', 'cron', 'runtime', 'composer',
+        'performance', 'security', 'logs', 'sessions', 'cron', 'runtime', 'composer', 'npm',
     ]);
 
     expect($payload['identity'])->toBe('BeaconX Tests');
@@ -84,6 +84,9 @@ it('emits the payload shape the hub expects', function () {
 
     // composer
     expect(array_keys($payload['composer']))->toBe(['content_hash', 'packages']);
+
+    // npm
+    expect(array_keys($payload['npm']))->toBe(['content_hash', 'packages']);
 
     expect(json_encode($payload))->not->toBeFalse();
 });

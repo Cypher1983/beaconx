@@ -10,6 +10,7 @@ use WatchTowerX\BeaconX\Metrics\ComposerMetrics;
 use WatchTowerX\BeaconX\Metrics\CronMetrics;
 use WatchTowerX\BeaconX\Metrics\DatabaseMetrics;
 use WatchTowerX\BeaconX\Metrics\LogMetrics;
+use WatchTowerX\BeaconX\Metrics\NpmMetrics;
 use WatchTowerX\BeaconX\Metrics\PerformanceMetrics;
 use WatchTowerX\BeaconX\Metrics\SecurityMetrics;
 use WatchTowerX\BeaconX\Metrics\SessionMetrics;
@@ -97,6 +98,7 @@ function metric(string $path): mixed
         'sessions' => fn () => new SessionMetrics(),
         'cron' => fn () => new CronMetrics(),
         'composer' => fn () => new ComposerMetrics(),
+        'npm' => fn () => new NpmMetrics(),
     ];
 
     if (!isset($collectors[$category])) {

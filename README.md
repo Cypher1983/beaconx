@@ -135,6 +135,7 @@ These settings have sensible defaults and rarely need changing:
 | `WATCHTOWER_DISK_PATH` | the application directory | A path on the disk reported as `system.disk`. By default BeaconX measures the disk your application lives on, which in a container is its mounted volume rather than the container's own filesystem. Point it elsewhere to watch another disk, e.g. where uploads are stored. |
 | `WATCHTOWER_CRON_DIR` | `storage/beaconx/cron` | Where `beaconx-cron` writes the status of the cron jobs it wraps, and where BeaconX reads them (see [Monitoring Cron Jobs](#monitoring-cron-jobs)). Set it in the cron job's environment too, since the wrapper does not read `.env`. |
 | `WATCHTOWER_COMPOSER_LOCK` | the application's `composer.lock` | The lock file whose installed packages are reported as `composer` (see [Installed Packages](#installed-packages-composer)). |
+| `WATCHTOWER_NPM_LOCK` | the application's `package-lock.json` | The lock file whose production npm packages are reported as `npm` (see [npm Packages](#npm-packages-npm)). |
 
 ### Elevated Database Credentials (Optional but Recommended)
 
@@ -851,6 +852,15 @@ The application's installed Composer packages, so the hub can warn about package
 - **Packages:** The production packages from `composer.lock` (`packages`: `name` and `version`, sorted by name; `require-dev` packages are left out), at most 1000. Sent only when the content hash has changed since the hub last accepted the list, or once a day; otherwise `null`, so most reports stay small. `beacon:transmit` remembers an accepted list in your application cache (with the `array` driver it is sent every time)
 
 Both are `null` when `composer.lock` is missing or cannot be read. Only package names and versions are sent, never the lock file's sources, URLs or other contents.
+
+### npm Packages (`npm`)
+
+The application's production npm packages, which end up in the JavaScript it serves, so the hub can warn about packages with known security advisories:
+
+- **Content Hash:** A SHA-256 of `package-lock.json` (`content_hash`), sent with every report; it changes whenever the locked packages do
+- **Packages:** The production packages from `package-lock.json` (`packages`: `name` and `version`, one entry per installed name and version, sorted), at most 2000. Dev dependencies (`"dev": true` or `"devOptional": true`) are left out, as are workspace links and git, file and URL dependencies. Lockfile versions 1, 2 and 3 are read. Sent only when the hash has changed since the hub last accepted the list, or once a day, like the Composer list
+
+Both are `null` when `package-lock.json` is missing or cannot be read (yarn and pnpm lock files are not read). Only package names and versions are sent.
 
 ## Security
 
