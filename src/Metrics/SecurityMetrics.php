@@ -173,21 +173,25 @@ class SecurityMetrics
 
     /**
      * Whether other users on the server can read `.env` (its mode, e.g.
-     * "0644", and the world-readable bit). Null on Windows, for a missing
-     * `.env`, or where it cannot be read. Never reads the file itself.
+     * "0644", and the world-readable bit; null on Windows or for a missing
+     * `.env`), and the risky files directly in `public/`. Never reads a file.
      *
-     * @return array{env_mode: ?string, env_world_readable: ?bool}
+     * @return array{env_mode: ?string, env_world_readable: ?bool, public_files: ?list<string>}
      */
     private function getExposedFiles(): array
     {
         try {
             $mode = ExposedFiles::mode(base_path('.env'));
 
-            return ['env_mode' => $mode, 'env_world_readable' => ExposedFiles::worldReadable($mode)];
+            return [
+                'env_mode' => $mode,
+                'env_world_readable' => ExposedFiles::worldReadable($mode),
+                'public_files' => ExposedFiles::publicFiles(public_path()),
+            ];
         } catch (\Throwable $e) {
             $this->warn('BeaconX: Failed to check exposed files', $e);
 
-            return ['env_mode' => null, 'env_world_readable' => null];
+            return ['env_mode' => null, 'env_world_readable' => null, 'public_files' => null];
         }
     }
 

@@ -44,3 +44,24 @@ it('reads the mode of a file on Linux', function () {
         unlink($file);
     }
 })->skip(PHP_OS_FAMILY === 'Windows', 'Windows has no Unix permissions');
+
+it('lists the risky files directly in a web root', function () {
+    $root = sys_get_temp_dir().'/bx-public-'.uniqid();
+    mkdir($root);
+    mkdir("{$root}/.git");
+    mkdir("{$root}/build");
+    mkdir("{$root}/build/nested");
+    foreach (['index.php', 'favicon.ico', 'robots.txt', '.htaccess', '.env', '.env.backup', 'backup.SQL', 'site.tar.gz', 'phpinfo.php', 'build/nested/dump.sql'] as $file) {
+        file_put_contents("{$root}/{$file}", '');
+    }
+
+    try {
+        expect(ExposedFiles::publicFiles($root))->toBe(['.env', '.env.backup', '.git', 'backup.SQL', 'phpinfo.php', 'site.tar.gz']);
+    } finally {
+        (new \Illuminate\Filesystem\Filesystem())->deleteDirectory($root);
+    }
+});
+
+it('lists nothing for a missing web root', function () {
+    expect(ExposedFiles::publicFiles(sys_get_temp_dir().'/bx-missing-'.uniqid()))->toBe([]);
+});

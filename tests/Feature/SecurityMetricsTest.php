@@ -126,3 +126,15 @@ it('reports whether .env is readable by every user', function () {
     expect($exposed['env_mode'])->toBe($mode)
         ->and($exposed['env_world_readable'])->toBe(ExposedFiles::worldReadable($mode));
 });
+
+it('reports risky files in the public directory', function () {
+    $file = public_path('backup.sql');
+    @mkdir(public_path(), 0o777, true);
+    file_put_contents($file, '');
+
+    try {
+        expect(metric('security.exposed_files')['public_files'])->toContain('backup.sql');
+    } finally {
+        unlink($file);
+    }
+});
