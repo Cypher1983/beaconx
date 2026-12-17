@@ -57,7 +57,7 @@ it('emits the payload shape the hub expects', function () {
         ->and($payload['performance']['avg_response_time'])->toBeNumeric();
 
     // security
-    expect(array_keys($payload['security']))->toBe(['ssl_expiry', 'file_permissions', 'debug_mode', 'maintenance_mode', 'php_config', 'session_config', 'exposed_files', 'listening_ports'])
+    expect(array_keys($payload['security']))->toBe(['ssl_expiry', 'file_permissions', 'debug_mode', 'maintenance_mode', 'php_config', 'session_config', 'exposed_files', 'listening_ports', 'ssh'])
         ->and($payload['security']['debug_mode'])->toBeTrue()
         ->and($payload['security']['maintenance_mode'])->toBeFalse()
         ->and(array_keys($payload['security']['php_config']))->toBe(['sapi', 'expose_php', 'display_errors', 'allow_url_include', 'allow_url_fopen', 'open_basedir'])
@@ -65,7 +65,9 @@ it('emits the payload shape the hub expects', function () {
         ->and(array_keys($payload['security']['exposed_files']))->toBe(['env_mode', 'env_world_readable', 'public_files'])
         ->and($payload['security']['exposed_files']['public_files'])->toBeArray()
         // A list of {address, port} on Linux, null on Windows
-        ->and(PHP_OS_FAMILY === 'Windows' ? $payload['security']['listening_ports'] === null : is_array($payload['security']['listening_ports']))->toBeTrue();
+        ->and(PHP_OS_FAMILY === 'Windows' ? $payload['security']['listening_ports'] === null : is_array($payload['security']['listening_ports']))->toBeTrue()
+        // Off unless WATCHTOWER_CHECK_SSH is set
+        ->and($payload['security']['ssh'])->toBeNull();
 
     // logs, sessions
     expect($payload['logs'])->toBeArray()
