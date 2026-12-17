@@ -152,3 +152,17 @@ it('reports the listening ports, or null on Windows', function () {
     expect($ports)->toBeArray()
         ->each(fn ($port) => $port->toHaveKeys(['address', 'port']));
 });
+
+it('reports no SSH settings unless enabled', function () {
+    config(['beacon.check_ssh' => false]);
+
+    expect(metric('security.ssh'))->toBeNull();
+});
+
+it('reports the SSH settings when enabled', function () {
+    config(['beacon.check_ssh' => true]);
+
+    $expected = PHP_OS_FAMILY === 'Windows' ? null : \WatchTowerX\BeaconX\Metrics\System\SshdConfig::readUnder();
+
+    expect(metric('security.ssh'))->toBe($expected);
+});

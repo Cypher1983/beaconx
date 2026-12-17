@@ -205,4 +205,18 @@ return [
     */
 
     'check_os_updates' => (bool) env('WATCHTOWER_CHECK_OS_UPDATES', false),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Report SSH Server Settings
+    |--------------------------------------------------------------------------
+    |
+    | Reads /etc/ssh/sshd_config (and the files it includes) for whether root
+    | may log in, whether passwords are accepted, and the port, reported as
+    | security.ssh. Off unless enabled: it reads the server's own
+    | configuration, which not every host wants an application to report.
+    |
+    */
+
+    'check_ssh' => (bool) env('WATCHTOWER_CHECK_SSH', false),
 ];
