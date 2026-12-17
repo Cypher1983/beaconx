@@ -6,7 +6,7 @@ use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 
 /**
  * SSL certificate expiry, critical file permissions, debug and maintenance mode,
- * and the PHP settings that weaken an application.
+ * and the PHP and session settings that weaken an application.
  */
 class SecurityMetrics
 {
@@ -24,6 +24,7 @@ class SecurityMetrics
             'debug_mode' => (bool) config('app.debug'),
             'maintenance_mode' => $this->isInMaintenanceMode(),
             'php_config' => $this->getPhpConfig(),
+            'session_config' => $this->getSessionConfig(),
         ];
     }
 
@@ -135,6 +136,36 @@ class SecurityMetrics
         }
 
         return $config;
+    }
+
+    /**
+     * How Laravel sets the session cookie (config/session.php), which applies
+     * whatever SAPI reads it. `secure` is null when SESSION_SECURE_COOKIE is
+     * not set, so the cookie is sent over plain http too. Every value is null
+     * where it cannot be read.
+     *
+     * @return array{driver: ?string, secure: ?bool, http_only: ?bool, same_site: ?string, encrypt: ?bool, lifetime: ?int, expire_on_close: ?bool}
+     */
+    private function getSessionConfig(): array
+    {
+        try {
+            $secure = config('session.secure');
+            $sameSite = config('session.same_site');
+
+            return [
+                'driver' => is_string(config('session.driver')) ? config('session.driver') : null,
+                'secure' => $secure === null ? null : (bool) $secure,
+                'http_only' => (bool) config('session.http_only', true),
+                'same_site' => is_string($sameSite) && $sameSite !== '' ? strtolower($sameSite) : null,
+                'encrypt' => (bool) config('session.encrypt', false),
+                'lifetime' => is_numeric(config('session.lifetime')) ? (int) config('session.lifetime') : null,
+                'expire_on_close' => (bool) config('session.expire_on_close', false),
+            ];
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to read session settings', $e);
+
+            return array_fill_keys(['driver', 'secure', 'http_only', 'same_site', 'encrypt', 'lifetime', 'expire_on_close'], null);
+        }
     }
 
     /**

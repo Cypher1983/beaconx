@@ -85,3 +85,34 @@ it('reads php.ini switches as booleans', function (string|false $value, ?bool $e
     'Off' => ['Off', false],
     'no such setting' => [false, null],
 ]);
+
+it('reports how Laravel sets the session cookie', function () {
+    config([
+        'session.driver' => 'database',
+        'session.secure' => true,
+        'session.http_only' => true,
+        'session.same_site' => 'Lax',
+        'session.encrypt' => false,
+        'session.lifetime' => '120',
+        'session.expire_on_close' => false,
+    ]);
+
+    expect(metric('security.session_config'))->toBe([
+        'driver' => 'database',
+        'secure' => true,
+        'http_only' => true,
+        'same_site' => 'lax',
+        'encrypt' => false,
+        'lifetime' => 120,
+        'expire_on_close' => false,
+    ]);
+});
+
+it('reports an unset secure flag and same-site policy as null', function () {
+    config(['session.secure' => null, 'session.same_site' => null, 'session.http_only' => false]);
+
+    expect(metric('security.session_config'))
+        ->secure->toBeNull()
+        ->same_site->toBeNull()
+        ->http_only->toBeFalse();
+});
