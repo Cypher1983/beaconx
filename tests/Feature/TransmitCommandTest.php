@@ -312,3 +312,32 @@ it('keeps sending the package list while the hub rejects the report', function (
 
     expect(Cache::get('beaconx:composer:sent:' . md5('/beaconx-test/composer.lock')))->toBeNull();
 });
+
+it('remembers the newest cron run the hub accepted', function () {
+    Http::fake(['*' => Http::response('ok', 200)]);
+    config(['beacon.cron_dir' => '/beaconx-test/cron', 'cache.default' => 'array']);
+    $this->mock(Beacon::class)->shouldReceive('emit')->andReturn([
+        'identity' => 'BeaconX Tests',
+        'cron' => ['jobs' => [], 'runs' => [
+            ['name' => 'backup', 'finished_at' => '2026-12-09T02:03:12Z'],
+            ['name' => 'sync', 'finished_at' => '2026-12-09T02:05:00Z'],
+        ]],
+    ]);
+
+    $this->artisan('beacon:transmit')->assertSuccessful();
+
+    expect(Cache::get('beaconx:cron:runs-sent:' . md5('/beaconx-test/cron')))->toBe('2026-12-09T02:05:00Z');
+});
+
+it('does not remember cron runs the hub rejected', function () {
+    Http::fake(['*' => Http::response('no', 500)]);
+    config(['beacon.cron_dir' => '/beaconx-test/cron', 'cache.default' => 'array', 'beacon.retries' => 0]);
+    $this->mock(Beacon::class)->shouldReceive('emit')->andReturn([
+        'identity' => 'BeaconX Tests',
+        'cron' => ['jobs' => [], 'runs' => [['name' => 'backup', 'finished_at' => '2026-12-09T02:03:12Z']]],
+    ]);
+
+    $this->artisan('beacon:transmit')->assertFailed();
+
+    expect(Cache::get('beaconx:cron:runs-sent:' . md5('/beaconx-test/cron')))->toBeNull();
+});
