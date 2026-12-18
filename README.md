@@ -838,6 +838,8 @@ One entry in `jobs` per cron job wrapped with `beaconx-cron` or listed in `cron_
 - **Schedule:** The job's schedule from `cron_jobs` (`null` if not configured)
 - **Overdue:** `true` when the schedule was due more than the grace period ago and the job has not started since, or it has never run; `null` without a schedule
 
+`runs` lists every finished run since the last report WatchTowerX accepted, oldest first (at most 500), so a job that fails between two reports is not missed. Each has `name`, `status` (`success` or `failed`), `started_at`, `finished_at`, `duration_ms` and `exit_code`. The wrapper keeps the last 200 runs of each job in `<name>.runs.jsonl` beside its status file; after a report is accepted, only later runs are sent.
+
 ### Runtime Environment
 
 - **Identity:** The APP_NAME defined in your client application
