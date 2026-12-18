@@ -69,7 +69,7 @@ it('reports each wrapped job, sorted by name', function () {
 });
 
 it('reports no jobs without a status directory', function () {
-    expect(metric('cron'))->toBe(['jobs' => []]);
+    expect(metric('cron'))->toBe(['jobs' => [], 'runs' => []]);
 });
 
 it('reads the default directory in storage', function () {
@@ -218,7 +218,7 @@ it('reports no jobs and warns when the status cannot be read', function () {
     // Not a path: directory() fails with a TypeError
     config(['beacon.cron_dir' => ['not', 'a', 'path']]);
 
-    expect(metric('cron'))->toBe(['jobs' => []]);
+    expect(metric('cron'))->toBe(['jobs' => [], 'runs' => []]);
 
     Log::shouldHaveReceived('warning')
         ->withArgs(fn ($message) => $message === 'BeaconX: Failed to read cron job status')

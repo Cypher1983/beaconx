@@ -8,6 +8,7 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use WatchTowerX\BeaconX\Beacon;
 use WatchTowerX\BeaconX\Metrics\ComposerMetrics;
+use WatchTowerX\BeaconX\Metrics\CronMetrics;
 use WatchTowerX\BeaconX\Metrics\NpmMetrics;
 use WatchTowerX\BeaconX\Support\ThrottledLog;
 
@@ -76,6 +77,10 @@ class TransmitMetrics extends Command
                 }
                 if (is_array($payload['npm']['packages'] ?? null) && is_string($payload['npm']['content_hash'] ?? null)) {
                     NpmMetrics::markSent($payload['npm']['content_hash']);
+                }
+                // The hub has these cron runs: send only later ones next time
+                if (is_array($payload['cron']['runs'] ?? null) && ($newestRun = CronMetrics::newestFinishedAt($payload['cron']['runs'])) !== null) {
+                    CronMetrics::markSent($newestRun);
                 }
 
                 $this->info('📡 Signal received by WatchTowerX.');

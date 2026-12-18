@@ -6,7 +6,8 @@ use InvalidArgumentException;
 use Throwable;
 
 /**
- * Runs a cron job and records its outcome in a status file, for
+ * Runs a cron job and records its outcome in a status file, and each
+ * finished run in the job's run log, for
  *
  *   beaconx-cron [--dir=PATH] <name> -- <command> [arguments...]
  *
@@ -28,12 +29,16 @@ class CronWrapper
 
     public const USAGE = 'Usage: beaconx-cron [--dir=PATH] <name> -- <command> [arguments...]';
 
+    private RunLog $runs;
+
     /**
      * @param array $stdio Descriptors the job runs with: stdin, stdout, stderr
+     * @param RunLog|null $runs Where finished runs go; beside the status files by default
      */
-    public function __construct(private StatusFile $status, private array $stdio = [])
+    public function __construct(private StatusFile $status, private array $stdio = [], ?RunLog $runs = null)
     {
         $this->stdio = $stdio ?: [STDIN, STDOUT, STDERR];
+        $this->runs = $runs ?? new RunLog($status->directory());
     }
 
     /**
@@ -138,6 +143,7 @@ class CronWrapper
         }
 
         $this->write($name, $record);
+        $this->append($name, $record);
 
         return $exitCode;
     }
@@ -186,6 +192,15 @@ class CronWrapper
             $this->status->write($name, $record);
         } catch (Throwable $e) {
             $this->warn("cannot record the run ({$e->getMessage()})");
+        }
+    }
+
+    private function append(string $name, array $record): void
+    {
+        try {
+            $this->runs->append($name, $record);
+        } catch (Throwable $e) {
+            $this->warn("cannot record the run in its log ({$e->getMessage()})");
         }
     }
 

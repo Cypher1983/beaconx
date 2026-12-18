@@ -75,8 +75,9 @@ it('emits the payload shape the hub expects', function () {
         ->and($payload['sessions']['active'])->toBeInt();
 
     // cron
-    expect(array_keys($payload['cron']))->toBe(['jobs'])
-        ->and($payload['cron']['jobs'])->toBeArray();
+    expect(array_keys($payload['cron']))->toBe(['jobs', 'runs'])
+        ->and($payload['cron']['jobs'])->toBeArray()
+        ->and($payload['cron']['runs'])->toBeArray();
 
     // runtime
     expect(array_keys($payload['runtime']))->toBe(['php', 'laravel', 'os', 'os_name', 'os_version', 'kernel'])

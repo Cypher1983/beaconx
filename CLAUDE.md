@@ -63,8 +63,10 @@ Each metric method is wrapped in try/catch and returns a safe default (0, null, 
 - `Cron\CronWrapper` runs the command through `proc_open()` with an argument array (no shell), with the wrapper's stdio; the job's exit code is the wrapper's (128 + signal if killed, 127 if it cannot start, 64 for a wrong invocation)
 - `Cron\StatusFile` keeps `<dir>/<name>.json` (atomic temp file + rename): a `running` record at start, then `success`/`failed` with `exit_code`, `duration_ms`, `finished_at`; `last_success_at` survives failed runs. Names are limited to `[A-Za-z0-9._-]` (no leading dot)
 - Directory: `--dir`, else `WATCHTOWER_CRON_DIR`, else `<app>/storage/beaconx/cron`
+- `Cron\RunLog` appends each finished run (`name`, `status`, `started_at`, `finished_at`, `duration_ms`, `exit_code`) to `<dir>/<name>.runs.jsonl` under `flock`, keeping the newest `MAX_RUNS` (200)
 - Never records the command line (arguments can hold secrets), and never stops the job if the status file cannot be written (warning to stderr)
 - `Metrics\CronMetrics` reads them from `beacon.cron_dir` (default `storage_path('beaconx/cron')`) into `cron.jobs`, sorted by name, fields of the wrong type as null; a `running` record whose wrapper pid is gone on this host (`/proc`, else `posix_kill`; not on Windows) is reported as `interrupted`
+- `cron.runs`: the runs in every job's log that finished after the newest one the hub accepted (cache key `beaconx:cron:runs-sent:<md5 of cron dir>`, kept 30 days), oldest first, the newest `CronMetrics::MAX_RUNS` (500). `beacon:transmit` calls `CronMetrics::markSent()` with the newest `finished_at` after a successful report; WatchTowerX records each run once, so a resend is harmless
 - `beacon.cron_jobs` (name => expression, or `['schedule', 'grace', 'timezone']`) adds `schedule` and `overdue` to each job (null without a schedule). `Cron\Overdue::check()` (tested directly with fixed times) compares `started_at` with the schedule's latest due time, minus `grace` (default 5 minutes), in `timezone` (default `app.timezone`), via `dragonmantank/cron-expression`. A configured job without a status file is reported, as overdue
 
 ### Configuration
