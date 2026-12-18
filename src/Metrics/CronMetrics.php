@@ -3,21 +3,56 @@
 namespace WatchTowerX\BeaconX\Metrics;
 
 use DateTimeImmutable;
+use Illuminate\Support\Facades\Cache;
 use WatchTowerX\BeaconX\Concerns\LogsThrottledWarnings;
 use WatchTowerX\BeaconX\Cron\Overdue;
+use WatchTowerX\BeaconX\Cron\RunLog;
 use WatchTowerX\BeaconX\Cron\StatusFile;
 
 /**
  * The latest run of each system cron job wrapped by vendor/bin/beaconx-cron,
- * read from the status files it writes to beacon.cron_dir.
+ * read from the status files it writes to beacon.cron_dir, and every run that
+ * finished since the last report the hub accepted, from its run logs.
  */
 class CronMetrics
 {
     use LogsThrottledWarnings;
 
+    /** Runs sent in one report; the newest are kept. */
+    public const MAX_RUNS = 500;
+
+    /** How long the hub's last accepted run is remembered; after that the logs are sent again. */
+    private const SENT_DAYS = 30;
+
+    private const SENT_KEY_PREFIX = 'beaconx:cron:runs-sent:';
+
     public function collect(): array
     {
-        return ['jobs' => $this->getJobs()];
+        return ['jobs' => $this->getJobs(), 'runs' => $this->getRuns()];
+    }
+
+    /**
+     * Remembers the newest run the hub accepted (its finished_at), so the next
+     * report sends only runs after it. Called by beacon:transmit after a
+     * successful report that carried runs.
+     */
+    public static function markSent(string $finishedAt): void
+    {
+        try {
+            Cache::put(self::sentKey(), $finishedAt, now()->addDays(self::SENT_DAYS));
+        } catch (\Throwable $e) {
+            // Without a cache the logs are sent with every report; the hub keeps each run once
+        }
+    }
+
+    /**
+     * The newest finished_at among the runs of a report, or null without any.
+     */
+    public static function newestFinishedAt(array $runs): ?string
+    {
+        $times = array_filter(array_map(fn ($run) => is_array($run) ? ($run['finished_at'] ?? null) : null, $runs), 'is_string');
+
+        return $times === [] ? null : max($times);
     }
 
     public static function directory(): string
@@ -51,6 +86,81 @@ class CronMetrics
 
             return [];
         }
+    }
+
+    /**
+     * Runs from every job's log that finished after the last run the hub
+     * accepted, oldest first, the newest MAX_RUNS of them.
+     */
+    private function getRuns(): array
+    {
+        try {
+            $directory = self::directory();
+
+            if (!is_dir($directory)) {
+                return [];
+            }
+
+            $log = new RunLog($directory);
+            $after = self::lastSent();
+            $runs = [];
+
+            foreach (glob($directory . '/*' . RunLog::SUFFIX) ?: [] as $path) {
+                $name = substr(basename($path), 0, -strlen(RunLog::SUFFIX));
+
+                if (!StatusFile::isValidName($name)) {
+                    continue;
+                }
+
+                foreach ($log->since($name, $after) as $run) {
+                    $runs[] = $this->run($name, $run);
+                }
+            }
+
+            usort($runs, fn (array $a, array $b) => strcmp((string) $a['finished_at'], (string) $b['finished_at']));
+
+            return array_slice($runs, -self::MAX_RUNS);
+        } catch (\Throwable $e) {
+            $this->warn('BeaconX: Failed to read cron job runs', $e);
+
+            return [];
+        }
+    }
+
+    /**
+     * A logged run's reported fields, typed as the hub expects. The log's file
+     * name is the job's name.
+     */
+    private function run(string $name, array $run): array
+    {
+        $string = fn (string $key) => is_string($run[$key] ?? null) ? $run[$key] : null;
+        $int = fn (string $key) => is_int($run[$key] ?? null) ? $run[$key] : null;
+
+        return [
+            'name' => $name,
+            'status' => in_array($run['status'] ?? null, ['success', 'failed'], true) ? $run['status'] : null,
+            'started_at' => $string('started_at'),
+            'finished_at' => $string('finished_at'),
+            'duration_ms' => $int('duration_ms'),
+            'exit_code' => $int('exit_code'),
+        ];
+    }
+
+    private static function lastSent(): ?string
+    {
+        try {
+            $sent = Cache::get(self::sentKey());
+
+            return is_string($sent) ? $sent : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /** Per cron directory, so applications sharing a cache keep apart */
+    private static function sentKey(): string
+    {
+        return self::SENT_KEY_PREFIX . md5(self::directory());
     }
 
     /**
