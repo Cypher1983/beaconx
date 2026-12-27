@@ -25,7 +25,18 @@ class DiskUsage
 
         $free = @disk_free_space($path);
         $total = @disk_total_space($path);
-        if (!$free || !$total) {
+
+        return self::usedPercent($free, $total);
+    }
+
+    /**
+     * Percentage in use from the free and total bytes, as disk_free_space()
+     * and disk_total_space() return them, or null if they could not be read.
+     * 0 bytes free is a full disk, not a failed read.
+     */
+    public static function usedPercent(float|false $free, float|false $total): ?float
+    {
+        if ($free === false || !$total) {
             return null;
         }
 

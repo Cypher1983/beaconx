@@ -29,3 +29,14 @@ it('reports the size of the disk in GiB', function () {
 it('reports no size for a path that does not exist', function () {
     expect(DiskUsage::totalGb(sys_get_temp_dir() . '/beaconx-missing-' . uniqid()))->toBeNull();
 });
+
+it('calculates the percentage in use', function (float|false $free, float|false $total, ?float $percent) {
+    expect(DiskUsage::usedPercent($free, $total))->toBe($percent);
+})->with([
+    'a normal disk' => [25.0, 100.0, 75.0],
+    'a full disk' => [0.0, 100.0, 100.0],
+    'an empty disk' => [100.0, 100.0, 0.0],
+    'unreadable free space' => [false, 100.0, null],
+    'unreadable size' => [25.0, false, null],
+    'no size' => [0.0, 0.0, null],
+]);
