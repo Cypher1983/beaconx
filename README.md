@@ -994,9 +994,9 @@ A: An inactive or stalled replication slot causes PostgreSQL to retain all WAL s
 
 A: PostgreSQL triggers checkpoints either on schedule (`checkpoints_timed`) or because the WAL has filled (`checkpoints_req`). A high forced ratio means your WAL is filling faster than your checkpoint interval — increase `max_wal_size` or reduce `checkpoint_completion_target` to spread I/O.
 
-**Q: Why is `slow_queries` a cumulative counter, not a current rate?**
+**Q: Does `slow_queries` count since the server started?**
 
-A: Both MySQL's `Slow_queries` and PostgreSQL's `pg_stat_statements` expose cumulative counters since the last server restart (or stats reset). Your WatchTowerX hub should compute the delta between transmissions to derive a rate. The raw counter is what BeaconX reports.
+A: On MySQL and MariaDB, no: it is the number of queries logged as slow since the previous report. The server only keeps a running total, so BeaconX keeps the last reading in the application's cache; it is `null` on the first report and with the `array` cache driver. On PostgreSQL it is the number of statements in `pg_stat_statements` that average over 1 second.
 
 ### Troubleshooting
 
