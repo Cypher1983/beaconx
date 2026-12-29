@@ -30,7 +30,8 @@ BeaconX is a comprehensive Laravel package designed to be installed on client ap
 Get BeaconX monitoring in 3 minutes:
 
 ```bash
-# 1. Require the package
+# 1. Add the repository (BeaconX is not on Packagist), then require the package
+composer config repositories.beaconx vcs https://github.com/Cypher1983/beaconx.git
 composer require watchtowerx/beaconx
 
 # 2. Publish configuration
