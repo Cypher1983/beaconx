@@ -37,7 +37,7 @@ composer require watchtowerx/beaconx
 php artisan vendor:publish --tag=beacon-config
 
 # 3. Add to .env
-echo "WATCHTOWER_HUB_URL=https://your-hub.com/api/v1/report" >> .env
+echo "WATCHTOWER_HUB_URL=https://your-hub.com/v1/report" >> .env
 echo "WATCHTOWER_API_TOKEN=your_token_here" >> .env
 
 # 4. Schedule the command (in routes/console.php)
@@ -111,7 +111,7 @@ php artisan vendor:publish --tag=beacon-config
 Add the following keys to your .env file. You can generate the API_TOKEN within your WatchTowerX dashboard.
 
 ```env
-WATCHTOWER_HUB_URL=https://your-watchtower-hub.com/api/v1/report
+WATCHTOWER_HUB_URL=https://your-watchtower-hub.com/v1/report
 WATCHTOWER_API_TOKEN=your_unique_site_token
 
 # Optional: skip checking the hub's SSL certificate (default: true, verified)
